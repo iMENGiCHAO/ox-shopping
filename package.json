@@ -4,7 +4,7 @@
   "private": true,
   "description": "生产级全栈电商网站：Next.js 16 + TypeScript + Prisma + PostgreSQL + Redis + Stripe + S3",
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=20.18.1"
   },
   "scripts": {
     "dev": "next dev",
