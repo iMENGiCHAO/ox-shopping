@@ -40,14 +40,10 @@ async function submitRequest(email: string): Promise<Response> {
   return callApi(POST, { method: "POST", body: { email } });
 }
 
-/**
- * 建账号并返回真实用户 id。
- * 注意 `registerAndLogin()` 的 `user` 字段是接口信封里的 `data`（形如
- * `{ user: {...} }`），直接用 `user.id` 会拿到 undefined —— 这里统一拆一层。
- */
+/** 建账号并返回真实用户（`registerAndLogin().user` 就是用户对象本身） */
 async function registerUser(email: string): Promise<{ id: string; email: string }> {
   const { user } = await registerAndLogin(email);
-  return (user as unknown as { user: { id: string; email: string } }).user;
+  return user;
 }
 
 async function adminLogin(): Promise<CookieJar> {

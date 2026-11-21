@@ -61,6 +61,8 @@ sequenceDiagram
 | CSRF | 无状态双提交（cookie === header） | 生产 cookie 带 `Secure` 标志 |
 | 密钥强度门禁 | `REQUIRE_STRONG_SECRETS=true`（生产默认）时 JWT/渠道加密密钥必须 ≥32 位，否则**拒绝启动** | 本地演示显式设 `false` 跳过 |
 | 登录/防爆破 | 登录接口限流；找回密码走管理员审批 + 一次性临时密码 + 强制改密 | — |
+| 注册（两种模式） | **默认「注册即用」**：提交即建号 + 自动登录（漏斗最上游不做摩擦）；**严格模式**（`REGISTER_REQUIRE_EMAIL_VERIFICATION=true`）才是「统一回执 + 邮件确认建号」：`/api/auth/register` 不建号、不下发会话，账号在 `/api/auth/register/complete` 核对口令后才创建 | 默认模式的枚举取舍：按 IP 3 次/分钟 + 按邮箱 3 次/小时 + 审计 + 失败路径 bcrypt 耗时对齐；严格模式确认链接 24h、完成单 IP 10 次/10 分钟 |
+| 后台写操作限流 | 全部后台写路由按**管理员 userId** 限流（普通写 60 次/10 分钟、分销写 30 次/10 分钟、导出 4 次/10 分钟） | 阈值集中在 `src/lib/rate-limits.ts` |
 | 审计 | `audit_logs` 表记录后台敏感操作 | — |
 
 **支付渠道加密**：Stripe 密钥经 `PAYMENT_CHANNEL_ENC_KEY`（AES）加密落库，数据库泄露不等于支付密钥泄露。详见 [payment-channels.md](payment-channels.md)。

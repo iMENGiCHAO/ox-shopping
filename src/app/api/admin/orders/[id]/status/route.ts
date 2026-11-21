@@ -4,8 +4,10 @@ import { cancelOrder, getOrderById, updateOrderStatus } from "@/server/services/
 import { serializeOrder } from "@/server/serializers";
 import { orderStatusUpdateSchema } from "@/lib/validations/admin";
 import { routeParam } from "@/app/api/_lib/params";
-import { ApiError } from "@/lib/errors";
+import { ApiError, rateLimited } from "@/lib/errors";
 import type { Order, OrderItem } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -23,6 +25,12 @@ export const PUT = apiHandler(async (req, ctx) => {
      此前一律 requireStaff —— SUPPORT 角色也能对单笔订单全额退款，与批量接口
      （batch-status 对 REFUNDED 用 requireAdmin）口径不一致，属漏改。 */
   const actor = input.status === "REFUNDED" ? await requireAdmin() : await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
 
   const order = await getOrderById(id);
 

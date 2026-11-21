@@ -2,9 +2,11 @@ import { apiHandler, json, readJson } from "@/lib/api";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { listAllShippingMethods } from "@/server/services/shipping.service";
 import { prisma } from "@/lib/prisma";
-import { ApiError } from "@/lib/errors";
+import { ApiError, rateLimited } from "@/lib/errors";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -36,6 +38,13 @@ const createSchema = z.object({
 /** POST /api/admin/shipping-methods — 新建（代号唯一性 + 格式友好校验） */
 export const POST = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, createSchema);
   // 与历史行为一致：写入前统一小写 + 空格转短横线
   const code = input.code.toLowerCase().replace(/\s+/g, "-");

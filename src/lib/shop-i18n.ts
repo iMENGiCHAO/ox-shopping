@@ -669,7 +669,44 @@ const DICT: Dict = {
   "Sign Up": { en: "Sign Up", zh: "注册" },
   "Sign up": { en: "Sign up", zh: "注册" },
   "Signing up…": { en: "Signing up…", zh: "注册中…" },
+  /* ── 注册相关文案（安全审计 P0-3）──
+     注册默认「即用」（建号+自动登录）；严格模式才走「已受理 → 去查收邮件」。 */
   "Registration successful!": { en: "Registration successful!", zh: "注册成功！" },
+  "This email is already registered — please sign in or reset your password.": {
+    en: "This email is already registered — please sign in or reset your password.",
+    zh: "该邮箱已注册，请直接登录或重置密码。",
+  },
+  "Sign in with the password you used when registering, or reset it if you have forgotten it.": {
+    en: "Sign in with the password you used when registering, or reset it if you have forgotten it.",
+    zh: "请用注册时设置的密码登录；若已忘记，可重置密码。",
+  },
+  "Use a different email": { en: "Use a different email", zh: "换个邮箱注册" },
+  "Check your email to confirm your registration.": {
+    en: "Check your email to confirm your registration.",
+    zh: "请查收邮件以完成注册。",
+  },
+  "We sent a confirmation link to {email}. Open it to finish creating your account.": {
+    en: "We sent a confirmation link to {email}. Open it to finish creating your account.",
+    zh: "我们已向 {email} 发送确认链接，打开即可完成账号创建。",
+  },
+  "Send the link again": { en: "Send the link again", zh: "重新发送链接" },
+  "Confirmation link sent again — please check your inbox.": {
+    en: "Confirmation link sent again — please check your inbox.",
+    zh: "确认链接已重新发送，请查收邮件。",
+  },
+  "Confirm your password": { en: "Confirm your password", zh: "确认你的密码" },
+  "Enter the password you chose when signing up to finish creating your account.": {
+    en: "Enter the password you chose when signing up to finish creating your account.",
+    zh: "请输入注册时设置的密码，以完成账号创建。",
+  },
+  "Complete registration": { en: "Complete registration", zh: "完成注册" },
+  "Registration complete!": { en: "Registration complete!", zh: "注册完成！" },
+  "Your account is ready — welcome!": { en: "Your account is ready — welcome!", zh: "账号已就绪，欢迎加入！" },
+  "Back to sign in": { en: "Back to sign in", zh: "返回登录" },
+  "Missing registration token — please open this page through the link in the email.": {
+    en: "Missing registration token — please open this page through the link in the email.",
+    zh: "缺少注册令牌 —— 请通过邮件里的链接打开本页面。",
+  },
   "Welcome back, {name}!": { en: "Welcome back, {name}!", zh: "欢迎回来，{name}！" },
   "Request failed, please try again later": {
     en: "Request failed, please try again later",

@@ -1,5 +1,12 @@
 import { describe, expect, it, beforeAll } from "vitest";
-import { callApi, getData, login, registerAndLogin, CookieJar } from "../helpers/api";
+import {
+  callApi,
+  getData,
+  login,
+  registerAndLogin,
+  CookieJar,
+  testClientKey,
+} from "../helpers/api";
 import { prisma } from "@/lib/prisma";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
 
@@ -15,7 +22,7 @@ describe("认证流程", () => {
   it("注册 → 登录 → me → 刷新 → 登出", async () => {
     const email = unique();
 
-    // 注册
+    // 注册（默认模式「注册即用」：建号 + 自动登录 —— 顾客提交后直接能逛能买）
     const { POST: registerPost } = await import("@/app/api/auth/register/route");
     const reg = await callApi(registerPost, {
       method: "POST",
@@ -38,12 +45,14 @@ describe("认证流程", () => {
     });
     expect(weak.status).toBe(400);
 
-    // 重复注册被拒
+    // 重复注册被拒：409 + 引导登录文案（不再硬邦邦一句「该邮箱已注册」）
     const dup = await callApi(registerPost, {
       method: "POST",
       body: { email, name: "重复", password: "User@123456" },
     });
     expect(dup.status).toBe(409);
+    const dupBody = (await dup.json()) as { error?: { message?: string } };
+    expect(dupBody.error?.message).toMatch(/already registered/i);
 
     // me
     const { GET: meGet } = await import("@/app/api/auth/me/route");
@@ -88,6 +97,58 @@ describe("认证流程", () => {
     expect(me.status).toBe(200);
     const data = (await getData(me)) as { user: { email: string } };
     expect(data.user.email).toBe("user@example.com");
+  });
+});
+
+describe("注册枚举风险与缓解（安全审计 P0-3 · 默认模式）", () => {
+  /**
+   * 默认模式「注册即用」= 顾客零摩擦（这是电商主流形态），
+   * 代价是「该邮箱已注册」成为一个枚举信号。
+   * 这个用例把**缓解措施钉死**，防止以后有人改路由时顺手把它们删掉：
+   *   1. 不重复建号（库里始终只有一个账号）；
+   *   2. 按邮箱限流 3 次/小时 → 批量探测被限速（第 4 次 429）；
+   *   3. 撞库留审计（AUTH_REGISTER_CONFLICT）→ 异常模式事后可查。
+   * 真要零枚举请开 REGISTER_REQUIRE_EMAIL_VERIFICATION=true（见 register-strict-mode.test.ts）。
+   */
+  it("已注册邮箱 → 409 引导登录；不重复建号；同邮箱第 4 次尝试被限流拦下", async () => {
+    const email = unique();
+    const { POST: registerPost } = await import("@/app/api/auth/register/route");
+    const { resetRateLimit } = await import("@/lib/rate-limit");
+
+    const attempt = async () => {
+      // 每次都清掉 IP 桶，让断言只反映「按邮箱」那条限流
+      for (const ip of ["unknown", "127.0.0.1", testClientKey()]) {
+        await resetRateLimit(`register:${ip}`);
+      }
+      return callApi(registerPost, {
+        method: "POST",
+        body: { email, name: "枚举测试", password: "User@123456" },
+      });
+    };
+
+    // 第 1 次：注册成功（默认模式：即用）
+    const first = await attempt();
+    expect(first.status).toBe(200);
+    expect(await prisma.user.count({ where: { email } })).toBe(1);
+
+    // 第 2、3 次：409（引导登录），且**不重复建号**
+    for (let i = 0; i < 2; i++) {
+      const dup = await attempt();
+      expect(dup.status).toBe(409);
+    }
+    expect(await prisma.user.count({ where: { email } })).toBe(1);
+
+    // 第 4 次：按邮箱的桶（3 次/小时）拦下 → 枚举探测被限速
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+
+    // 撞库留痕：审计日志里有 AUTH_REGISTER_CONFLICT
+    const conflicts = await prisma.auditLog.count({
+      where: { action: "AUTH_REGISTER_CONFLICT", meta: { path: ["email"], equals: email } },
+    });
+    expect(conflicts).toBeGreaterThanOrEqual(1);
+
+    await cleanup(email);
   });
 });
 

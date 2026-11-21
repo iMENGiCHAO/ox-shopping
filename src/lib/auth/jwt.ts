@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { env } from "@/lib/env";
-import { EMAIL_TOKEN_TTL } from "@/lib/constants";
+import { EMAIL_TOKEN_TTL, REGISTER_TOKEN_TTL } from "@/lib/constants";
 import { randomToken } from "@/lib/utils";
 
 /**
@@ -109,6 +109,51 @@ export async function verifyEmailToken(
     const { payload } = await jwtVerify(token, encoder.encode(env.JWT_ACCESS_SECRET));
     const p = payload as unknown as EmailTokenPayload;
     if (p.purpose !== purpose) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 注册确认令牌（与「邮箱验证」令牌是**两回事**，不能互相复用）。
+ *
+ * 载荷里装的是**待创建账号的凭据快照**（邮箱 + 姓名 + 口令哈希），
+ * 而不是某个已存在用户的身份证明 —— 账号在点开链接并核对口令之后才真正落地。
+ *
+ * 为什么把口令哈希放进令牌：
+ *   - 不落库（无需新增 pending_registration 表、无需迁移、无需清理任务）；
+ *   - 令牌只在**邮箱所有者**手里，且完成环节还要再比一次口令，
+ *     所以「拿到令牌」本身不足以建号（见 registerCompleteSchema 注释）。
+ */
+export interface RegisterTokenPayload extends JWTPayload {
+  email: string;
+  name: string;
+  /** 待创建账号的口令哈希（bcrypt） */
+  passwordHash: string;
+  purpose: "register";
+}
+
+/** 签发注册确认令牌（用途固定为 register，调用方无法声明别的用途） */
+export async function signRegisterToken(payload: {
+  email: string;
+  name: string;
+  passwordHash: string;
+}): Promise<string> {
+  return new SignJWT({ ...payload, purpose: "register" })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .setIssuedAt()
+    .setExpirationTime(`${REGISTER_TOKEN_TTL}s`)
+    .sign(encoder.encode(env.JWT_ACCESS_SECRET));
+}
+
+/** 校验注册确认令牌：用途必须是 register，且必需字段齐全 */
+export async function verifyRegisterToken(token: string): Promise<RegisterTokenPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, encoder.encode(env.JWT_ACCESS_SECRET));
+    const p = payload as unknown as RegisterTokenPayload;
+    if (p.purpose !== "register") return null;
+    if (!p.email || !p.name || !p.passwordHash) return null;
     return p;
   } catch {
     return null;

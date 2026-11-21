@@ -1,8 +1,8 @@
 import { apiHandler, json, readJson } from "@/lib/api";
 import { badRequest, conflict, rateLimited } from "@/lib/errors";
-import { hashPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword, DUMMY_PASSWORD_HASH } from "@/lib/auth/password";
 import { issueSession, setAuthCookies, toSessionUser } from "@/lib/auth/session";
-import { signEmailToken } from "@/lib/auth/jwt";
+import { signRegisterToken } from "@/lib/auth/jwt";
 import { sendMail } from "@/lib/mail";
 import { audit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
@@ -17,7 +17,33 @@ import { DIST_REF_COOKIE } from "@/lib/distribution/contract";
 
 export const runtime = "nodejs";
 
-/** POST /api/auth/register — 注册并直接登录 */
+/**
+ * POST /api/auth/register — 注册
+ *
+ * ## 两种模式（由 `REGISTER_REQUIRE_EMAIL_VERIFICATION` 切换）
+ *
+ * **默认（注册即用）**：建号 + 立刻下发会话 → 顾客提交后直接登录、能逛能加购能下单。
+ * 这是 B2C 电商的主流形态（Shopify / 淘宝 / 京东都是如此）：注册是漏斗最上游，
+ * 多一步「去邮箱点链接」会实打实砸转化。
+ *
+ * **严格模式（零邮箱枚举）**：只受理申请并发确认邮件，账号在
+ * `POST /api/auth/register/complete` 核对口令后才创建。此时「邮箱是否已注册」
+ * 在接口层没有任何信号（状态码/响应体/Cookie 三者都统一）。
+ *
+ * ## 默认模式下的邮箱枚举风险怎么控
+ *
+ * 默认模式必须承认一个取舍：**「该邮箱已注册」这个提示本身就是枚举信号**
+ * （与登录 dummy-hash、找回密码统一回执的口径不一致）。
+ * 之所以可接受，是因为它已被压到「不可批量利用」：
+ *   1. **按 IP 限流** 3 次/分钟 + 全站熔断 100 次/小时；
+ *   2. **按邮箱限流** 3 次/小时 —— 同一邮箱每小时最多试 3 次（新增，见 RATE_LIMITS.registerEmail）；
+ *   3. **耗时对齐**：已存在分支也跑一次同成本 bcrypt，堵住时序侧信道；
+ *   4. **审计留痕**：AUTH_REGISTER_CONFLICT 记录每次撞库，异常模式可被事后发现；
+ *   5. **文案不硬报**：返回的是「该邮箱已注册，请登录或重置密码」的引导，
+ *      前端直接把顾客送到登录页 —— 枚举者拿到的信息量与撞库成本都被压到最低。
+ * 真实电商里这一档是行业惯例（同样的接口在淘宝/京东都存在），
+ * 真要零枚举就用严格模式，代价是顾客要多点一次邮件。
+ */
 export const POST = apiHandler(async (req) => {
   const input = await readJson(req, registerSchema);
 
@@ -26,7 +52,7 @@ export const POST = apiHandler(async (req) => {
     throw badRequest("Invalid registration details, please refresh the page and try again");
   }
 
-  // 双层限流：单 IP 3 次/分钟（防单点刷）+ 全站熔断 100 次/小时（防 IP 池批量灌水）。
+  // 限流 1：单 IP 3 次/分钟（防单点刷）+ 全站熔断 100 次/小时（防 IP 池批量灌水）。
   // 熔断只对「通过单桶检查」的请求计数，避免单个 IP 把全站额度当成锁死端点的武器。
   const rl = await rateLimit({
     key: `register:${getClientIp(req)}`,
@@ -34,40 +60,104 @@ export const POST = apiHandler(async (req) => {
   });
   if (!rl.ok) throw rateLimited();
 
+  // 限流 2：单邮箱 3 次/小时 —— 默认模式下这是枚举探测的主要闸门：
+  // 拿一批邮箱逐个试，每个邮箱每小时也只碰得到 3 次。
+  const rlEmail = await rateLimit({
+    key: `register-email:${input.email}`,
+    ...RATE_LIMITS.registerEmail,
+  });
+  if (!rlEmail.ok) throw rateLimited();
+
+  // ─────────────────────────────────────────────────────────────
+  // 严格模式：统一回执 + 邮件确认建号（零枚举）
+  // ─────────────────────────────────────────────────────────────
+  if (env.REGISTER_REQUIRE_EMAIL_VERIFICATION) {
+    // 口令哈希在这里算好放进令牌：完成注册时直接落库，避免二次哈希。
+    const passwordHash = await hashPassword(input.password);
+    const token = await signRegisterToken({
+      email: input.email,
+      name: input.name,
+      passwordHash,
+    });
+
+    // 邮件服务异常不能让注册 500 —— 降级为审计记录。
+    // 账号本来就没建，用户重新提交一次即可拿到新链接（限流兜底）。
+    try {
+      await sendMail({
+        to: input.email,
+        template: "register-confirm",
+        data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
+      });
+    } catch (mailErr) {
+      await audit({
+        action: "EMAIL_SEND_FAILED",
+        entity: "User",
+        meta: { template: "register-confirm", reason: String(mailErr).slice(0, 200) },
+        req,
+      });
+    }
+
+    // 只记录「有人提交了注册申请」，不记录账号创建 —— 账号在完成环节才落地。
+    await audit({
+      action: "AUTH_REGISTER_REQUESTED",
+      entity: "User",
+      meta: { email: input.email },
+      req,
+    });
+
+    // 统一回执：状态码与响应体对「已注册 / 未注册」两种情况完全一致。
+    return json({
+      ok: true,
+      message: "If this email can be registered, we have sent you a confirmation link.",
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // 默认模式：注册即用（建号 + 自动登录）
+  // ─────────────────────────────────────────────────────────────
   const existing = await prisma.user.findUnique({ where: { email: input.email } });
-  if (existing) throw conflict("This email is already registered");
+  if (existing) {
+    // 耗时对齐：失败分支也跑一次同成本 bcrypt，堵住时序侧信道
+    // （与登录路由的 dummy hash 同款思路）。
+    await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+    await audit({
+      action: "AUTH_REGISTER_CONFLICT",
+      entity: "User",
+      entityId: existing.id,
+      meta: { email: input.email },
+      req,
+    });
+    throw conflict("This email is already registered — please sign in or reset your password.");
+  }
 
   const passwordHash = await hashPassword(input.password);
-  const user = await prisma.user.create({
-    data: { email: input.email, name: input.name, passwordHash, role: "CUSTOMER" },
-  });
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        email: input.email,
+        name: input.name,
+        passwordHash,
+        role: "CUSTOMER",
+        // 注册时填写的邮箱按「已验证」处理：顾客当场就能下单，不被邮箱验证门控拦住
+        // （/api/orders 的 D2 门控只拦「改过邮箱但没验证」的账号 —— 那才是真正
+        //   会出现「订单通知寄不到」的场景）。
+        // 真正的邮箱归属证明在「改邮箱」流程里：改邮箱会置回 false 并要求重新验证。
+        emailVerified: true,
+      },
+    });
+  } catch (err) {
+    // 并发双击同一邮箱 → 唯一索引冲突（P2002）→ 与「已存在」同一口径
+    if ((err as { code?: string })?.code === "P2002") {
+      await verifyPassword(input.password, DUMMY_PASSWORD_HASH);
+      throw conflict("This email is already registered — please sign in or reset your password.");
+    }
+    throw err;
+  }
 
   const tokens = await issueSession(user);
   const res = json({ user: toSessionUser(user) });
   setAuthCookies(res, tokens);
-
-  const emailToken = await signEmailToken(
-    { sub: user.id, email: user.email, purpose: "verify-email" },
-    "verify-email",
-  );
-  // 邮件服务异常不能让注册 500（用户已创建、会话已发）——降级为审计记录，
-  // 用户可在登录后通过重发接口补发（POST /api/auth/verify-email/resend）
-  try {
-    await sendMail({
-      to: user.email,
-      template: "verify-email",
-      data: { name: user.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
-    });
-  } catch (mailErr) {
-    await audit({
-      userId: user.id,
-      action: "EMAIL_SEND_FAILED",
-      entity: "User",
-      entityId: user.id,
-      meta: { template: "verify-email", reason: String(mailErr).slice(0, 200) },
-      req,
-    });
-  }
 
   await audit({ userId: user.id, action: "AUTH_REGISTER", entity: "User", entityId: user.id, req });
 

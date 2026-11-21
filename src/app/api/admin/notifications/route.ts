@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { apiHandler, json } from "@/lib/api";
 import { requireStaff } from "@/lib/auth/session";
-import { badRequest } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import {
   deleteAll,
   deleteAllRead,
@@ -11,6 +11,8 @@ import {
   markAllRead,
   markRead,
 } from "@/server/services/notification.service";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -31,6 +33,13 @@ export const GET = apiHandler(async (req: NextRequest) => {
 /** PATCH /api/admin/notifications — 标已读（单条或全部） */
 export const PATCH = apiHandler(async (req: NextRequest) => {
   const user = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${user.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = req.nextUrl.searchParams.get("id");
   if (id) {
     await markRead(user.id, id);
@@ -47,6 +56,13 @@ export const PATCH = apiHandler(async (req: NextRequest) => {
  */
 export const DELETE = apiHandler(async (req: NextRequest) => {
   const user = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${user.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = req.nextUrl.searchParams.get("id");
   const all = req.nextUrl.searchParams.get("all") === "true";
   const readOnly = req.nextUrl.searchParams.get("readOnly") === "true";

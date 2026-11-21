@@ -5,8 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { serializeCoupon } from "@/server/serializers";
 import { couponSchema, type CouponInput } from "@/lib/validations/coupon";
 import { parsePagination } from "@/lib/utils";
-import { badRequest } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import { Prisma } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -80,6 +82,13 @@ export const GET = apiHandler(async (req) => {
 /** POST /api/admin/coupons — 新建券码 */
 export const POST = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, couponSchema);
 
   const exists = await prisma.coupon.findUnique({ where: { code: input.code } });

@@ -1,5 +1,5 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { conflict } from "@/lib/errors";
+import { conflict, rateLimited } from "@/lib/errors";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { getProductById } from "@/server/services/product.service";
 import { notifyRestock } from "@/server/services/notify-me.service";
@@ -13,6 +13,8 @@ import { productUpdateSchema } from "@/lib/validations/product";
 import { routeParam } from "@/app/api/_lib/params";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { Prisma } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -30,6 +32,13 @@ export const GET = apiHandler(async (req, ctx) => {
 /** PUT /api/admin/products/[id] */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const existing = await getProductById(id);
   const input = await readJson(req, productUpdateSchema);
@@ -184,6 +193,13 @@ export const PUT = apiHandler(async (req, ctx) => {
  *  删除后历史订单仍完整展示；CartItem 为 Cascade 一并清理；NotifyMe 引用会保留但失联。 */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const existing = await getProductById(id);
   const name = existing.name;

@@ -21,6 +21,7 @@ import { OrderCancelledEmail, OrderDeliveredEmail,
   OrderConfirmedEmail,
   OrderShippedEmail,
   RefundUpdateEmail,
+  RegisterConfirmEmail,
   ResetRejectedEmail,
   RestockEmail,
   TempPasswordEmail,
@@ -59,6 +60,11 @@ async function loadSiteName(): Promise<{ zh?: string; en?: string }> {
 
 export interface MailData {
   "verify-email": { name: string; link: string; lang?: MailLang };
+  /**
+   * 注册确认邮件（安全审计 P0-3 后的新注册流程）。
+   * link 指向 /auth/register/complete —— 点开并核对口令后才会真正建号。
+   */
+  "register-confirm": { name: string; link: string; lang?: MailLang };
   "order-confirmed": {
     name: string;
     orderNumber: string;
@@ -180,6 +186,11 @@ const templates: Record<MailTemplate, TemplateMeta> = {
     subject: (lang, brand) =>
       subjectLine(lang, brand, "请验证您的邮箱地址", "Verify your email address"),
     render: (data) => render(VerifyEmailEmail(data as never)),
+  },
+  "register-confirm": {
+    subject: (lang, brand) =>
+      subjectLine(lang, brand, "请完成注册", "Complete your registration"),
+    render: (data) => render(RegisterConfirmEmail(data as never)),
   },
   "order-confirmed": {
     /* COD 单无「支付成功」语义，主题用对在线单/现金单均准确的「订单已确认」 */

@@ -9,6 +9,9 @@ import {
   invalidateRateCache,
 } from "@/components/shop/currency-server";
 import { listAdminCurrencies } from "@/server/services/currency-config.service";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -35,6 +38,13 @@ const overridesSchema = z.object({
 /** PUT /api/admin/currency — 保存手动覆写(仅 ADMIN) */
 export const PUT = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, overridesSchema);
 
   // 覆写只接受「已配置」的币种（后台增删后即时跟随，不再依赖前端硬编码清单）

@@ -66,5 +66,18 @@ export const verifyEmailSchema = z.object({
   token: z.string().min(20),
 });
 
+/**
+ * 完成注册（把「待注册」变成真实账号）。
+ *
+ * 为什么还要再输一次口令：注册链接会发到**填写的那个邮箱**。若某人拿别人的
+ * 邮箱注册，链接会落到邮箱所有者手里；此时要求「再输一次注册时设置的口令」，
+ * 就能保证只有**同时知道链接和口令**的人才能建号 —— 邮箱被抢注时，
+ * 受害者点开链接也建不出账号（不知道对方设的口令），自己的邮箱仍可正常注册。
+ */
+export const registerCompleteSchema = z.object({
+  token: z.string().min(20),
+  password: z.string().min(1, "Please enter your password").max(72),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

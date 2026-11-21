@@ -4,7 +4,9 @@ import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { serializeCoupon } from "@/server/serializers";
 import { couponSchema, couponToggleSchema, type CouponInput } from "@/lib/validations/coupon";
-import { badRequest, notFound } from "@/lib/errors";
+import { badRequest, notFound, rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -59,6 +61,13 @@ export const GET = apiHandler(async (_req, ctx) => {
 /** PUT /api/admin/coupons/[id] — 全量更新券码 */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = couponId(ctx);
   const input = await readJson(req, couponSchema);
 
@@ -103,6 +112,13 @@ export const PUT = apiHandler(async (req, ctx) => {
  */
 export const PATCH = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = couponId(ctx);
   const input = await readJson(req, couponToggleSchema);
 
@@ -135,6 +151,13 @@ export const PATCH = apiHandler(async (req, ctx) => {
  */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = couponId(ctx);
 
   const coupon = await prisma.coupon.findUnique({

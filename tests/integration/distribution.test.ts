@@ -37,26 +37,62 @@ function cookiesOf(jar: CookieJar): Record<string, string> {
   return out;
 }
 
-/** 走真实注册路由建号（可携带推广 cookie），这样注册钩子也在被测范围内 */
+/**
+ * 走真实注册链路建号（可携带推广 cookie），这样注册钩子也在被测范围内。
+ *
+ * 安全审计 P0-3 之后注册是两步：`/api/auth/register` 只**受理申请**（不建号），
+ * 账号在 `/api/auth/register/complete` 落地 —— 分销推广钩子 `onUserRegistered`
+ * 也挂在完成环节，所以这一步必须带推广 cookie。
+ */
 async function registerUser(tag: string, refCode?: string): Promise<Actor> {
   // 注册限流是进程内单 IP 3 次/分钟，本文件要建多个账号 → 逐个清零
-  for (const ip of ["unknown", "127.0.0.1", testClientKey()])
+  for (const ip of ["unknown", "127.0.0.1", testClientKey()]) {
     await resetRateLimit(`register:${ip}`);
+    await resetRateLimit(`register-complete:${ip}`);
+  }
 
   const { POST } = await import("@/app/api/auth/register/route");
+  const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
+  const { hashPassword } = await import("@/lib/auth/password");
+  const { signRegisterToken } = await import("@/lib/auth/jwt");
   const mail = email(tag);
+  const name = `分销测试${tag}`;
+  const refCookies = refCode ? { [DIST_REF_COOKIE]: signRefCookie(refCode) } : undefined;
+  await resetRateLimit(`register-email:${mail}`);
   const res = await callApi(POST, {
     method: "POST",
-    body: { email: mail, name: `分销测试${tag}`, password: PASSWORD },
-    ...(refCode ? { cookies: { [DIST_REF_COOKIE]: signRefCookie(refCode) } } : {}),
+    body: { email: mail, name, password: PASSWORD },
+    ...(refCookies ? { cookies: refCookies } : {}),
   });
   expect(res.status).toBe(200);
-  const jar = new CookieJar();
-  jar.absorb(res);
-  const data = (await getData(res)) as { user: { id: string } };
 
-  // 邮箱验证门控（安全审计 D2）：未验证邮箱不得下单 —— 测试直接模拟「已点击验证邮件」，
-  // 把 fixture 置为已验证（生产路径由 /api/auth/verify-email 完成同一步）。
+  // 默认模式（注册即用）：响应里就带 user，会话也已下发
+  const body = (await res.clone().json()) as { data?: { user?: { id: string } } };
+  let jar = new CookieJar();
+  let data: { user: { id: string } };
+  if (body.data?.user) {
+    jar.absorb(res);
+    data = body.data as { user: { id: string } };
+  } else {
+    // 严格模式（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）：账号在「完成注册」才落地，
+    // 推广钩子也挂在完成环节，所以这一步必须带推广 cookie
+    const token = await signRegisterToken({
+      email: mail,
+      name,
+      passwordHash: await hashPassword(PASSWORD),
+    });
+    const done = await callApi(completePost, {
+      method: "POST",
+      body: { token, password: PASSWORD },
+      ...(refCookies ? { cookies: refCookies } : {}),
+    });
+    expect(done.status).toBe(200);
+    jar.absorb(done);
+    data = (await getData(done)) as { user: { id: string } };
+  }
+
+  // 邮箱验证门控（安全审计 D2）：未验证邮箱不得下单 —— 现在账号在完成注册时
+  // 就已是已验证态（点开邮件链接即证明邮箱归属），这里保留一次显式置位以防口径变化。
   await prisma.user.update({
     where: { id: data.user.id },
     data: { emailVerified: true },

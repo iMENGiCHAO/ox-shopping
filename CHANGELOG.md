@@ -10,6 +10,81 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-10-22（五） · 产品路演视频
+
+- **产出**：`OxShopping-路演视频-2026-10-22.mp4`（1920×1080 / 30fps / H.264+AAC / 90.7 秒）
+  —— 先商业后演示的 90 秒路演片，中英双语字幕 + 英文配音。
+- **构成**：品牌片头 → 定位/双引擎/零摩擦/技术栈（真实界面 + 数据面板）→ LIVE DEMO 章节卡
+  → 商品详情加购 → 购物车与结算 → 注册即用 → 管理后台 → 结尾与数据小结。
+- **全部画面为真实站点操作录制**（Playwright + 系统 Chrome，1920×1080），非静态稿；
+  字幕/章节卡/进度条/点击光圈为页面内覆盖层，随画面一起录成。
+- **配音**：macOS `say` 逐段生成英文旁白，按时间轴 `adelay` 精确落位，与画面天然对齐。
+- **可重拍**：制作工程在仓库外 `/Users/zhouchao/DeepSeek/OxShopping-video-src/`，
+  重拍步骤与踩坑清单见 `docs/ROADSHOW_VIDEO.md`（语言 cookie、中文按钮文案、CSRF 登录、
+  购物车同 context、Playwright 丢帧需 tpad 补齐、音频需 apad 等）。
+
+## 2026-10-22（四） · 页面底部留白（Cookie 横幅遮挡页脚）
+
+- **现象**：滚动到底部时，黑色页脚下方压着一条**白色横条**，且横条高度随窗口宽度变化
+  （桌面 73px / 移动 137px）；页面加载完成、横幅挂载的那一刻最明显。
+- **根因**：Cookie 同意横幅是 `fixed inset-x-0 bottom-0`，**不占文档流** ——
+  页面底部不会为它让位。横幅底色 `bg-background/95`（95% 白）盖在黑色页脚底部，
+  视觉上就成了「页脚后面留了一条白」。横幅在 `useEffect` 后才渲染，所以是「加载时」出现。
+- **修复**：横幅组件用 `ResizeObserver` **实测**自身高度写入 CSS 变量 `--cookie-banner-h`，
+  并给 `body` 挂 `has-cookie-banner`；内容容器据此加 `padding-bottom: var(--cookie-banner-h)` ——
+  页脚整体上移、横幅落在一段等高的垫底空白上。页脚完整可见，横幅仍常驻可见（GDPR 语义不变）。
+- **实测**：21 个页面 × 3 个视口，页脚底边与横幅上沿**逐一严丝合缝**（footerBottom == bannerTop）；
+  「已同意」状态下 `padding-bottom` 归零、变量清空、body 类还原，无任何残留。
+
+## 2026-10-22（三） · 安全 P0 批次（一）：后台限流 / 分销导出留痕 / 注册防枚举 / CI 库名 / 备份校验和 / Nginx
+
+> 目标：把项目分析报告里的 P0 清单逐条落地。这一批只动「能被外部利用」的口子，
+> 不碰业务语义；每项都带可复现的验证方式。
+
+- **P0-1 后台写接口限流补齐**（`src/lib/rate-limits.ts` + 全部 `src/app/api/admin/**`）：
+  此前 79 个后台路由只有 5 个带限流，22 个 `/api/admin/distribution/*` **一个都没有** ——
+  被盗或被借用的后台会话可以脚本化批量改价、改库存、批量退款、结算与提现审批。
+  现在：普通后台写操作**单管理员 60 次/10 分钟**、分销写操作**单管理员 30 次/10 分钟**
+  （这些操作直接动钱，阈值更严），阈值集中在 `src/lib/rate-limits.ts` 单一事实来源。
+  限流键一律用**管理员 userId** 而不是 IP —— 后台多管理员可能共用出口 IP，按 IP 会互相挤占。
+  GET 路由一律不加（加了会打断列表翻页）；已有阈值的 5 个路由原样保留。
+- **P0-2 分销导出补审计与限流**（`commissions/export`、`withdrawals/export`）：
+  这两个导出含收款人实名与收款方式（PII），此前**既无 `audit()` 也无 `rateLimit()`**，
+  与 `/api/admin/orders/export` 口径不一致。现已对齐：单管理员 4 次/10 分钟 +
+  `DISTRIBUTION_COMMISSION_EXPORT` / `DISTRIBUTION_WITHDRAW_EXPORT` 审计留痕。
+  顺带把这两个路由从裸 `export async function GET` 换成 `apiHandler` 包装 ——
+  裸 handler 里 `throw rateLimited()` 会变成未捕获异常（500）而不是规范的 429 JSON。
+- **P0-3 注册接口的邮箱枚举取舍**（`/api/auth/register` + 新增 `/api/auth/register/complete`）：
+  此前注册命中已注册邮箱直接回 `409 "This email is already registered"`，且新注册会下发
+  会话 Cookie —— 「状态码 + 有没有 Set-Cookie」合起来就是一个完整的邮箱枚举预言机
+  （同项目自己的登录 dummy-hash、找回密码统一回执标准只有注册这一处漏了）。
+  修法分两种模式，由 `REGISTER_REQUIRE_EMAIL_VERIFICATION` 切换：
+  - **默认「注册即用」**（顾客零摩擦，电商主流形态）：提交即建号 + 自动登录，
+    顾客点一下就能逛能加购能下单。代价是「该邮箱已注册」成为一个枚举信号 ——
+    已用**按邮箱 3 次/小时**限流（新增）、按 IP 限流、`AUTH_REGISTER_CONFLICT` 审计留痕、
+    失败路径 bcrypt 耗时对齐（防时序侧信道）压到「不可批量利用」；
+    冲突文案从硬邦邦的「该邮箱已注册」改成「请登录或重置密码」并直接给出登录入口（邮箱预填）。
+  - **严格模式**（`=true`，零枚举）：提交只发确认邮件，**不查库、不建号、不下发会话**，
+    对任意邮箱返回完全一致的状态码与响应体；账号在点开邮件里的确认链接、
+    **再输一次注册时设的口令**之后才创建。多输一次口令是为了防**邮箱抢注**：
+    若有人拿你的邮箱注册，链接会落到你手里，你不知道对方设的口令就建不出号。
+    代价：顾客多点一次邮件，转化会掉 —— 所以默认不开。
+- **P0-4 CI e2e 库名自相矛盾**（`.github/workflows/ci.yml`）：
+  workflow 级 `DATABASE_URL` 指向 `ecommerce_test`，而 e2e job 的 PG 服务只建 `ecommerce`，
+  `.env` 又写 `ecommerce` —— 而 dotenv/Prisma/Next 都不覆盖已存在的 `process.env`，
+  workflow 级那个恒胜出，e2e 实际会打向不存在的库；反过来按 `.env` 走，
+  `playwright.config.ts` 的 `_test` 后缀守卫会直接拒启。现四处统一为 `ecommerce_test`。
+- **P0-5 备份侧车与恢复脚本校验和不兼容**（`docker-compose.yml`）：
+  侧车写的是**容器内绝对路径**（`/backups/xxx.dump.gz`），而 `scripts/restore-db.sh`
+  用 basename 校验 —— 备份拷到宿主机别的目录后校验必然失败并中止恢复。
+  侧车改为先切目录再写 basename，与 `scripts/backup-db.sh` 产物格式一致（已做端到端对比验证）。
+- **P0-6 Nginx 上游与安全头继承**（`deploy/nginx.conf`）：
+  upstream 写的是 Docker 网络内的服务名 `app:3000`，但这份配置是装在**宿主机**上的
+  （app 容器端口只绑 `127.0.0.1:3000`），宿主机根本解析不到 `app` → 改为 `127.0.0.1:3000`。
+  另外 nginx 的 `add_header` 是「子块出现任意一条 → 父块整组失效」，
+  三个带 `add_header` 的 location（两个探针 + `/_next/static/`）会静默丢掉
+  4 条 server 级安全头 —— 现每个块补齐全套并在文件头写明这条规则。
+
 ## 2026-10-11（六） · 开发文档体系化（图文并茂）
 
 > 目标：外人拿到仓库即可自助上手——常青文档 + 真实截图 + 导航，取代带日期的内部叙事文档。

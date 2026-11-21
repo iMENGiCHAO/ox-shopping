@@ -4,6 +4,9 @@ import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { invalidateSettingsCache } from "@/server/services/settings.service";
 import { z } from "zod";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -51,6 +54,13 @@ export const GET = apiHandler(async () => {
 /** PUT /api/admin/legal — 保存法务文档（仅提交的键被更新） */
 export const PUT = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, schema);
 
   const touched: string[] = [];

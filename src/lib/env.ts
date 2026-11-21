@@ -48,6 +48,21 @@ const envSchema = z.object({
   // 生产默认 true：取 XFF 最后一跳（反代追加的条目可信）；直连公网部署请显式设 false。
   TRUST_PROXY: booleanFromString.default(process.env.NODE_ENV === "production" ? "true" : "false"),
 
+  /**
+   * 注册后必须完成邮件确认才能建号（零邮箱枚举），默认 false。
+   *
+   * 为什么默认是「注册即用」：
+   *   严格模式要求顾客「注册 → 去邮箱点链接 → 回来才能下单」，
+   *   主流 B2C 电商（Shopify / 淘宝 / 京东）都是注册即用 —— 多这一步会明显砸转化，
+   *   而注册接口是漏斗最上游，这里的摩擦损失最大。
+   *   默认模式下邮箱存在性的枚举风险，改用「按 IP + 按邮箱双限流 + 审计留痕 +
+   *   失败路径 bcrypt 耗时对齐」压住（详见 api/auth/register/route.ts 注释）。
+   *
+   * 什么时候应该开：需要「拿到邮件才能建号」作为交付前提的场景
+   * （高价值账号、代理下单、防薅羊毛等），此时接受转化损失换零枚举。
+   */
+  REGISTER_REQUIRE_EMAIL_VERIFICATION: booleanFromString.default("false"),
+
   // 支付
   PAYMENT_MODE: z.enum(["auto", "stripe", "mock"]).default("auto"),
   STRIPE_SECRET_KEY: z.string().optional().default(""),

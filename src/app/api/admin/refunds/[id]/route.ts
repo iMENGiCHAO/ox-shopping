@@ -1,5 +1,5 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { badRequest, notFound } from "@/lib/errors";
+import { badRequest, notFound, rateLimited } from "@/lib/errors";
 import { requireAdmin } from "@/lib/auth/session";
 import { approveRefund, orderUrlFor, greetingName } from "@/server/services/order.service";
 import { serializeRefund } from "@/server/serializers";
@@ -13,6 +13,8 @@ import { prisma } from "@/lib/prisma";
 import { sanitizePlainText } from "@/lib/sanitize";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -54,6 +56,13 @@ async function sendRefundMail(
 /** PUT /api/admin/refunds/[id] — 审核；approve 只创建/推进 outbox，不冒充网关成功。 */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = Array.isArray(ctx.params.id) ? ctx.params.id[0]! : ctx.params.id;
   const raw = await readJson(req, refundDecisionSchema);
   const input = {

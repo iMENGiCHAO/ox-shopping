@@ -1,13 +1,15 @@
 import { apiHandler, json, readJson } from "@/lib/api";
 import { requireAdmin } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
-import { badRequest } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import { listAdminChannels, upsertChannel } from "@/lib/payment/channel.service";
 import {
   paymentChannelSchema,
   validateChannelConfig,
 } from "@/lib/validations/payment-channel";
 import { CHANNEL_META } from "@/lib/payment/providers";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -21,6 +23,13 @@ export const GET = apiHandler(async () => {
 /** POST /api/admin/payment-channels — 新增渠道（config 校验后加密落库） */
 export const POST = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, paymentChannelSchema);
 
   const errs = validateChannelConfig(input.provider, input.config);

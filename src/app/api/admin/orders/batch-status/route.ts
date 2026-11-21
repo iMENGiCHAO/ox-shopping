@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { batchOrderStatusSchema } from "@/lib/validations/admin";
 import { updateOrderStatus } from "@/server/services/order.service";
 import type { Order, OrderItem } from "@prisma/client";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -26,6 +29,12 @@ export const POST = apiHandler(async (req) => {
 
   // 金额敏感操作单独提权：批量退款必须 ADMIN
   const actor = input.status === "REFUNDED" ? await requireAdmin() : await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
 
   const orders = await prisma.order.findMany({
     where: { id: { in: input.ids } },

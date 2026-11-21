@@ -28,5 +28,13 @@ export default async function LoginPage(props: LoginPageProps) {
   // 仅允许站内相对路径(以单个 / 开头，且非 // 协议相对)
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
 
-  return <LoginForm next={next} />;
+  // 邮箱预填：注册页发现「该邮箱已注册」时把顾客送到这里并带上邮箱，省一次手输。
+  // 只接受看起来像邮箱的短字符串，避免把任意 query 灌进输入框。
+  const rawEmail = typeof searchParams.email === "string" ? searchParams.email.trim() : "";
+  const email =
+    rawEmail.length > 0 && rawEmail.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+      ? rawEmail
+      : "";
+
+  return <LoginForm next={next} email={email} />;
 }

@@ -1,7 +1,7 @@
 import { aggregateTrackedStock } from "@/server/services/spec-stock";
 import { getSiteSettings } from "@/server/services/settings.service";
 import { apiHandler, json, jsonPaginated, readJson, searchParam } from "@/lib/api";
-import { conflict } from "@/lib/errors";
+import { conflict, rateLimited } from "@/lib/errors";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { serializeProduct } from "@/server/serializers";
 import { invalidateProductsCache } from "@/lib/cache";
@@ -13,6 +13,8 @@ import { productCreateSchema } from "@/lib/validations/product";
 import { sanitizeHtml } from "@/lib/sanitize";
 import type { ProductStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -93,6 +95,13 @@ export const GET = apiHandler(async (req) => {
 /** POST /api/admin/products */
 export const POST = apiHandler(async (req) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, productCreateSchema);
 
   const skuExists = await prisma.product.findUnique({ where: { sku: input.sku } });
