@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { formResolver } from "@/lib/zod-resolver";
 import { z } from "zod";
 import { ChevronDown, ChevronRight, FolderTree, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -179,7 +179,7 @@ export default function AdminCategoriesPage() {
   }, [load]);
 
   const form = useForm<CategoryFormValues>({
-    resolver: zodResolver(categoryFormSchema),
+    resolver: formResolver(categoryFormSchema),
     defaultValues: {
       name: "",
       nameEn: "",

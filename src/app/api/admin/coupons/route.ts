@@ -3,7 +3,7 @@ import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { serializeCoupon } from "@/server/serializers";
-import { couponSchema, type CouponInput } from "@/lib/validations/coupon";
+import { couponSchema, type CouponParsed } from "@/lib/validations/coupon";
 import { parsePagination } from "@/lib/utils";
 import { badRequest, rateLimited } from "@/lib/errors";
 import { Prisma } from "@prisma/client";
@@ -16,12 +16,12 @@ export const runtime = "nodejs";
  * 把校验后的入参映射为 Prisma 写入数据。
  *
  * 刻意**显式逐字段**构造而不是 `...input` 展开：
- *   1) schema 里的 `.default()` 只保证解析后的运行时值，TS 侧 readJson 的泛型
- *      推断会落到 input 侧，展开后字段类型带上 `undefined`，与 Prisma 的必填校验冲突；
- *   2) 券码归一化规则（免邮券 value 归零、封顶只对百分比券有效）需要集中表达，
- *      散在 POST/PUT 两处必然漂移。
+ *   1) 券码归一化规则（免邮券 value 归零、封顶只对百分比券有效）需要集中表达，
+ *      散在 POST/PUT 两处必然漂移；
+ *   2) 入参取 `CouponParsed`(= z.output)：readJson 已把返回类型钉在 output 侧，
+ *      `.default()` 字段在类型层也是已填充的，与 Prisma 的必填校验对齐。
  */
-function couponDataFromInput(input: CouponInput) {
+function couponDataFromInput(input: CouponParsed) {
   return {
     code: input.code,
     type: input.type,

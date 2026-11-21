@@ -10,7 +10,7 @@ import { z } from "zod";
 const booleanFromString = z
   .enum(["true", "false", "1", "0", ""])
   .transform((v) => v === "true" || v === "1")
-  .default("false");
+  .default(false);
 
 /** 空字符串代表“未配置”，但一旦填写必须是绝对 http(s) URL。 */
 const optionalHttpUrl = z.union([
@@ -35,7 +35,7 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().default("redis://localhost:6379"),
-  REDIS_ENABLED: booleanFromString.default("true"),
+  REDIS_ENABLED: booleanFromString.default(true),
   CACHE_TTL: z.coerce.number().int().positive().default(60),
 
   // JWT
@@ -46,7 +46,7 @@ const envSchema = z.object({
   COOKIE_DOMAIN: z.string().optional(),
   // 网络：是否位于可信反向代理之后（nginx/CDN 覆盖 X-Forwarded-For 写入客户端真实 IP）。
   // 生产默认 true：取 XFF 最后一跳（反代追加的条目可信）；直连公网部署请显式设 false。
-  TRUST_PROXY: booleanFromString.default(process.env.NODE_ENV === "production" ? "true" : "false"),
+  TRUST_PROXY: booleanFromString.default(process.env.NODE_ENV === "production"),
 
   /**
    * 注册后必须完成邮件确认才能建号（零邮箱枚举），默认 false。
@@ -61,7 +61,7 @@ const envSchema = z.object({
    * 什么时候应该开：需要「拿到邮件才能建号」作为交付前提的场景
    * （高价值账号、代理下单、防薅羊毛等），此时接受转化损失换零枚举。
    */
-  REGISTER_REQUIRE_EMAIL_VERIFICATION: booleanFromString.default("false"),
+  REGISTER_REQUIRE_EMAIL_VERIFICATION: booleanFromString.default(false),
 
   // 支付
   PAYMENT_MODE: z.enum(["auto", "stripe", "mock"]).default("auto"),
@@ -73,12 +73,12 @@ const envSchema = z.object({
    * 防止「生产环境静默免费下单」——真实收款为 0 却看不到任何错误。
    * 本地演示/测试不受影响（REQUIRE_STRONG_SECRETS=false 时守卫不生效）。
    */
-  ALLOW_MOCK_PAYMENT_IN_PROD: booleanFromString.default("false"),
+  ALLOW_MOCK_PAYMENT_IN_PROD: booleanFromString.default(false),
   /**
    * 显式豁免「生产启用无密码 Redis」的启动守卫（B2）。
    * 仅供确有内网隔离保障的特殊部署使用；默认 false（生产拒绝启动）。
    */
-  ALLOW_PASSWORDLESS_REDIS_IN_PROD: booleanFromString.default("false"),
+  ALLOW_PASSWORDLESS_REDIS_IN_PROD: booleanFromString.default(false),
   /**
    * 支付渠道配置加密主密钥（AES-256-GCM，经 SHA-256 派生为 32 字节）。
    * 用于加密 payment_channels.config_encrypted（支付宝/微信的密钥等）。
@@ -105,7 +105,7 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: z.string().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
-  SMTP_SECURE: booleanFromString.default("false"),
+  SMTP_SECURE: booleanFromString.default(false),
 
   /**
    * 品牌名兜底：后台「站点设置 → 站点名称」未填写时使用。
@@ -130,7 +130,7 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().optional().default(""),
   S3_SECRET_ACCESS_KEY: z.string().optional().default(""),
   S3_PUBLIC_URL: optionalHttpUrl.default(""),
-  S3_FORCE_PATH_STYLE: booleanFromString.default("true"),
+  S3_FORCE_PATH_STYLE: booleanFromString.default(true),
   UPLOAD_MAX_BYTES: z.coerce
     .number()
     .int()

@@ -3,7 +3,7 @@ import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { serializeCoupon } from "@/server/serializers";
-import { couponSchema, couponToggleSchema, type CouponInput } from "@/lib/validations/coupon";
+import { couponSchema, couponToggleSchema, type CouponParsed } from "@/lib/validations/coupon";
 import { badRequest, notFound, rateLimited } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
@@ -13,8 +13,9 @@ export const runtime = "nodejs";
 /**
  * 与 POST /api/admin/coupons 同一套字段映射（免邮券 value 归零、封顶仅百分比券有效）。
  * 抽成同构函数是刻意的：两处各写一遍必然漂移。
+ * 入参取 `CouponParsed`(= z.output)：与 POST 路由同口径（见彼处注释）。
  */
-function couponDataFromInput(input: CouponInput) {
+function couponDataFromInput(input: CouponParsed) {
   return {
     code: input.code,
     type: input.type,
@@ -82,7 +83,7 @@ export const PUT = apiHandler(async (req, ctx) => {
 
   // 总量上限不得低于已核销数：否则会出现「已用 10 次但上限 5」的自相矛盾状态，
   // 让运营无法判断该券到底还能不能用。要停用请直接关 isActive。
-  const usageLimit = input.usageLimit ?? 0;
+  const usageLimit = input.usageLimit;
   if (usageLimit > 0 && usageLimit < current.usedCount) {
     throw badRequest("Usage limit cannot be lower than the redeemed count");
   }
