@@ -139,6 +139,7 @@ model User {
   orders                       Order[]                   @relation("UserOrders")
   assignedOrders               Order[]                   @relation("OrderAssignee")
   refunds                      Refund[]
+  uploadTickets                UploadTicket[]
   couponRedemptions            CouponRedemption[]
   auditLogs                    AuditLog[]
   refreshTokens                RefreshToken[]
@@ -191,6 +192,37 @@ model PendingRegistration {
   /// 过期申请由注册受理路径顺手清理（deleteMany expiresAt < now）
   @@index([expiresAt])
   @@map("pending_registrations")
+}
+
+enum UploadTicketStatus {
+  PENDING
+  VALIDATING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+/// S3 预签名上传票据：complete 只能由票据所有者原子认领，禁止按公开 key 删除既有对象。
+model UploadTicket {
+  id           String             @id @default(cuid())
+  key          String             @unique
+  ownerId      String
+  purpose      String
+  expectedMime String
+  expectedSize Int
+  status       UploadTicketStatus @default(PENDING)
+  expiresAt    DateTime
+  claimedAt    DateTime?
+  completedAt  DateTime?
+  lastError    String?            @db.Text
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt])
+  @@index([ownerId, createdAt])
+  @@map("upload_tickets")
 }
 
 /// 找回密码申请（原站式闭环）：

@@ -30,7 +30,7 @@ export const POST = apiHandler(async (req) => {
   if (!rl.ok) throw rateLimited("Too many requests, please try again later");
 
   const input = await readJson(req, completeBodySchema);
-  const result = await completePresignedUpload(input.key, input.mime, input.size);
+  const result = await completePresignedUpload(input.key, input.mime, input.size, actor.id);
   if (!result.ok) throw badRequest(result.error ?? "上传验证失败");
   await audit({
     userId: actor.id,

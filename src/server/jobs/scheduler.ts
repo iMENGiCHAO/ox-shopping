@@ -206,6 +206,33 @@ async function runAllJobs(): Promise<void> {
     logger.error({ err }, "[cron] mailOutbox 清理失败");
   }
 
+  // 2e. 上传票据与注册/验证敏感材料清理：过期上传只按持久 ticket 删除；
+  //     已发送的验证链接超过 2 天（远超 1h/24h token TTL）后清除，避免长期可读的凭据库存。
+  try {
+    const { cleanupExpiredUploadTickets } = await import("@/lib/storage");
+    const n = await cleanupExpiredUploadTickets();
+    if (n > 0) logger.info({ count: n }, "[cron] 过期上传票据已清理");
+  } catch (err) {
+    logger.error({ err }, "[cron] 上传票据清理失败");
+  }
+  try {
+    const removed = await prisma.pendingRegistration.deleteMany({
+      where: { expiresAt: { lt: new Date() } },
+    });
+    if (removed.count > 0) logger.info({ count: removed.count }, "[cron] 过期注册申请已清理");
+    const mailRemoved = await prisma.mailOutbox.deleteMany({
+      where: {
+        status: "SENT",
+        template: { in: ["verify-email", "register-confirm"] },
+        updatedAt: { lt: new Date(Date.now() - 2 * 86_400_000) },
+      },
+    });
+    if (mailRemoved.count > 0)
+      logger.info({ count: mailRemoved.count }, "[cron] 已发送验证链接已清理");
+  } catch (err) {
+    logger.error({ err }, "[cron] 注册/验证敏感材料清理失败");
+  }
+
   // 3. 掉单对账（仅 Stripe 模式有网关状态可查；mock 支付同步完成无此需求）
   // 门控必须覆盖两条收款路径：env Stripe（effectivePaymentMode）**或** 渠道化 Stripe
   // （后台「支付渠道→Stripe」配置密钥收款）。若只看 env 模式，运营在 PAYMENT_MODE=mock/auto
