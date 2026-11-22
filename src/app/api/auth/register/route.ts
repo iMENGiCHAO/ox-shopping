@@ -86,22 +86,13 @@ export const POST = apiHandler(async (req) => {
 
     // 确认邮件走持久 MailOutbox（先落库再发送）：进程在发送前崩溃也有 cron
     // 重试兜底，注册申请不因邮件服务抖动而丢失。
-    // 邮件服务异常不能让注册 500 —— queueMail 内部吞错并排队重试；这里再
-    // 兜一层审计记录（账号本来就没建，用户重新提交一次即可拿到新链接）。
-    try {
-      await queueMail({
-        to: input.email,
-        template: "register-confirm",
-        data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
-      });
-    } catch (mailErr) {
-      await audit({
-        action: "EMAIL_SEND_FAILED",
-        entity: "User",
-        meta: { template: "register-confirm", reason: String(mailErr).slice(0, 200) },
-        req,
-      });
-    }
+    // queueMail 永不抛异常（落库失败退化为直发、发送失败按退避排队重试），
+    // 失败细节记在 MailOutbox.lastError —— 路由无需 try/catch，也不会 500。
+    await queueMail({
+      to: input.email,
+      template: "register-confirm",
+      data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
+    });
 
     // 只记录「有人提交了注册申请」，不记录账号创建 —— 账号在完成环节才落地。
     await audit({
@@ -190,12 +181,13 @@ export const POST = apiHandler(async (req) => {
 
   // 排队验证邮件（持久 MailOutbox，先落库再发送）：emailVerified=false 是真实状态，
   // 用户点 /auth/verify-email?token=… 链接后 verify-email 路由才置 true + 时间戳。
-  // queueMail 永不抛异常（内部已吞错排队重试），安全地 fire-and-forget。
+  // await 确保响应返回前 outbox 行已落库（进程紧随其后崩溃也不丢这封验证邮件）；
+  // queueMail 永不抛异常（落库失败退化直发、发送失败排队重试），等待零风险。
   const emailToken = await signEmailToken(
     { sub: user.id, email: user.email, purpose: "verify-email" },
     "verify-email",
   );
-  void queueMail({
+  await queueMail({
     to: user.email,
     template: "verify-email",
     data: { name: user.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },

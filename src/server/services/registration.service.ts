@@ -154,10 +154,12 @@ export async function completePendingRegistration(
       return { ok: false, reason: "invalid_token" };
     }
     if ((err as { code?: string })?.code === "P2002") {
-      // 邮箱已被占用（如申请期间又在默认模式建了号）：清掉这条死申请，
+      // 邮箱已被占用（如申请期间又在默认模式建了号）：清掉**这一条**死申请，
       // 按「已注册」口径返回 —— 该结论只暴露给持有链接的人，不是枚举通道。
+      // 只按 id+tokenHash 精确删除：期间同邮箱若被新申请覆盖（upsert 同行换令牌），
+      // 旧 tokenHash 匹配不到即不删 —— 绝不误删更新的申请。
       await prisma.pendingRegistration
-        .deleteMany({ where: { email: pending.email } })
+        .deleteMany({ where: { id: pending.id, tokenHash } })
         .catch(() => undefined);
       return { ok: false, reason: "email_taken" };
     }

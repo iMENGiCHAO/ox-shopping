@@ -357,4 +357,93 @@ describe("REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT 下单门控", () => {
       await prisma.user.deleteMany({ where: { id: user.id } });
     }
   });
+
+  it("存量 true/无时间戳用户可补救：重发 → 点链接补时间戳 → 严格门控下可下单", async () => {
+    const { POST: resendPost } = await import("@/app/api/auth/verify-email/resend/route");
+    const { POST: verifyPost } = await import("@/app/api/auth/verify-email/route");
+    const { POST: ordersPost } = await import("@/app/api/orders/route");
+    const { hashPassword } = await import("@/lib/auth/password");
+    const { login } = await import("../helpers/api");
+    const { resetRateLimit } = await import("@/lib/rate-limit");
+
+    const email = unique();
+    // 存量行：emailVerified=true 但 emailVerifiedAt=null（迁移不回填的历史数据）
+    const legacy = await prisma.user.create({
+      data: {
+        email,
+        name: "存量已验证",
+        passwordHash: await hashPassword("User@123456"),
+        role: "CUSTOMER",
+        emailVerified: true,
+        emailVerifiedAt: null,
+      },
+    });
+    const { jar } = await login(email, "User@123456");
+    const cookies = {
+      [ACCESS_TOKEN_COOKIE]: jar.get(ACCESS_TOKEN_COOKIE)!,
+      [REFRESH_TOKEN_COOKIE]: jar.get(REFRESH_TOKEN_COOKIE)!,
+    };
+
+    // 重发验证邮件：不再被「emailVerified=true」一刀切拒绝
+    const resend = await callApi(resendPost, { method: "POST", cookies });
+    expect(resend.status, "resend 应放行存量 true/无时间戳 行").toBe(200);
+
+    const outbox = await prisma.mailOutbox.findFirst({
+      where: { to: email, template: "verify-email" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(outbox).not.toBeNull();
+    const link = (outbox!.data as { link?: string }).link ?? "";
+    const token = new URL(link).searchParams.get("token") ?? "";
+    expect(token).toBeTruthy();
+
+    // 点击链接：存量行补上真实验证时间戳（布尔位 + 时间戳一起成立）
+    const verified = await callApi(verifyPost, { method: "POST", body: { token } });
+    expect(verified.status).toBe(200);
+    const after = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(after.emailVerified).toBe(true);
+    expect(after.emailVerifiedAt).not.toBeNull();
+
+    // 严格下单门控开启：补救完成后可下单（此前会被永久拦死）
+    const product = await prisma.product.findFirstOrThrow({
+      where: { status: "ACTIVE", stock: { gt: 5 } },
+    });
+    const address = await prisma.address.create({
+      data: {
+        userId: legacy.id,
+        recipientName: "存量补救收货人",
+        phone: "13800138000",
+        province: "广东省",
+        city: "深圳市",
+        district: "南山区",
+        detail: "科技园路 10 号",
+      },
+    });
+    await resetRateLimit(`order-create:${legacy.id}`);
+    const orderRes = await callApi(ordersPost, {
+      method: "POST",
+      cookies,
+      body: {
+        items: [{ productId: product.id, quantity: 1 }],
+        addressId: address.id,
+        contactEmail: email,
+      },
+    });
+    expect(orderRes.status).toBe(200);
+    const body = (await orderRes.clone().json()) as {
+      data?: { order?: { orderNumber: string } };
+    };
+    expect(body.data?.order?.orderNumber).toBeTruthy();
+
+    if (body.data?.order?.orderNumber) {
+      await prisma.order.deleteMany({ where: { orderNumber: body.data.order.orderNumber } });
+    }
+    await prisma.address.deleteMany({ where: { userId: legacy.id } });
+    const models = prisma as unknown as Record<
+      string,
+      { deleteMany(query: unknown): Promise<unknown> } | undefined
+    >;
+    await models.mailOutbox?.deleteMany({ where: { to: email } });
+    await prisma.user.deleteMany({ where: { id: legacy.id } });
+  });
 });
