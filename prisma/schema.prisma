@@ -106,6 +106,10 @@ model User {
   role                Role       @default(CUSTOMER)
   status              UserStatus @default(ACTIVE)
   emailVerified       Boolean    @default(false)
+  /// 真实邮箱验证时间：仅真实验证动作写入（点验证邮件链接 / 严格注册确认完成）。
+  /// 存量 emailVerified=true 的行不回填（绝不伪造时间戳，保持 NULL）；
+  /// 改邮箱 / 注销置 emailVerified=false 时随之清空。
+  emailVerifiedAt     DateTime?
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
   lastLoginAt         DateTime?
@@ -163,6 +167,30 @@ model User {
   @@index([isDistributor])
   @@index([invitedById])
   @@map("users")
+}
+
+/// 严格注册（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）的「待建号」申请。
+///
+/// Task 2 绑定决策：口令哈希**只落数据库**；确认链接里只带 32 字节 CSPRNG
+/// 不透明令牌，库里只存它的 SHA-256（明文令牌不可由库内容反推）。
+/// 行是一次性的：完成注册 = 与建号同事务的原子「消费 + 建号」；1 小时过期。
+model PendingRegistration {
+  id           String   @id @default(cuid())
+  /// 待建号邮箱（唯一）：同邮箱重复申请覆盖旧申请，防止表被同邮箱灌爆
+  email        String   @unique
+  name         String
+  /// bcrypt 口令哈希 —— 只存在这里，绝不进 URL / 令牌 / 日志
+  passwordHash String
+  /// 不透明令牌的 SHA-256（hex）：确认链接里的明文令牌据此查找
+  tokenHash    String   @unique
+  /// 1 小时过期（REGISTER_REQUIRE_EMAIL_VERIFICATION 严格模式的确认窗口）
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  /// 过期申请由注册受理路径顺手清理（deleteMany expiresAt < now）
+  @@index([expiresAt])
+  @@map("pending_registrations")
 }
 
 /// 找回密码申请（原站式闭环）：

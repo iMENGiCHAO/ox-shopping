@@ -63,6 +63,17 @@ const envSchema = z.object({
    */
   REGISTER_REQUIRE_EMAIL_VERIFICATION: booleanFromString.default(false),
 
+  /**
+   * 下单是否要求真实邮箱验证，默认 false（与「注册即用」配套：默认注册
+   * emailVerified=false，若默认拦下单会把新顾客全部挡在结账外）。
+   *
+   * true 时的判定走「合取」：emailVerified=true **且** emailVerifiedAt 非空
+   * 才放行（见 emailProofSatisfied）—— 存量「true 但无时间戳」的行没有
+   * 真实验证证据（迁移不回填、不伪造时间），严格门控一律视为未验证，
+   * 走 /auth/verify-email 或重发验证邮件补一次真实验证。
+   */
+  REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT: booleanFromString.default(false),
+
   // 支付
   PAYMENT_MODE: z.enum(["auto", "stripe", "mock"]).default("auto"),
   STRIPE_SECRET_KEY: z.string().optional().default(""),

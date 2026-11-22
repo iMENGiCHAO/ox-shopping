@@ -22,7 +22,12 @@ export const POST = apiHandler(async (req) => {
     throw badRequest("This verification link is invalid or has expired");
   }
   if (user && !user.emailVerified) {
-    await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    // 真实验证动作：布尔位与时间戳一起置上（Task 2 绑定决策）。
+    // 已验证的行不动 emailVerifiedAt —— 不刷新、不伪造新的验证时间。
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true, emailVerifiedAt: new Date() },
+    });
   }
 
   await audit({

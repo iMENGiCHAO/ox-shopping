@@ -161,6 +161,9 @@ services:
       INVOICE_FONT_PATH: ${INVOICE_FONT_PATH:-}
       # console 邮件驱动落盘目录（生产 MAIL_PROVIDER 必须是 resend/smtp，此项仅兜底）
       MAIL_OUT_DIR: ${MAIL_OUT_DIR:-}
+      # 注册流程开关：严格注册（确认邮件建号）与下单邮箱验证门控（默认都关）
+      REGISTER_REQUIRE_EMAIL_VERIFICATION: ${REGISTER_REQUIRE_EMAIL_VERIFICATION:-false}
+      REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT: ${REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT:-false}
     ports:
       # ⚠️ 仅绑定 loopback（安全基线）：应用只允许宿主机上的可信反代访问。
       # 若直接对外发布 3000，客户端可自带 X-Forwarded-For 伪造来源 IP，

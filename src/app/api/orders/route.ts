@@ -1,5 +1,7 @@
 import { forbidden } from "@/lib/errors";
 import { apiHandler, json, jsonPaginated, readJson, searchParam } from "@/lib/api";
+import { env } from "@/lib/env";
+import { emailProofSatisfied } from "@/lib/auth/email-verification";
 import { badRequest, rateLimited } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
@@ -93,10 +95,12 @@ export const POST = apiHandler(async (req) => {
   });
   if (!rl.ok) throw rateLimited();
 
-  // 安全审计 D2（高危）：邮箱未验证不得下单 —— 未验证邮箱意味着订单确认信/发货通知/
-  // 退款通知全部可能寄到不存在或他人信箱，客诉与坏账都无法处理。注册后验证前
-  // 的窗口用「重新发送验证邮件」出口（/api/auth/verify-email/resend）放行。
-  if (user && !user.emailVerified) {
+  // 安全审计 D2（Task 2 升级为显式开关）：REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT=true
+  // 时，下单要求「真实邮箱证明」—— emailVerified=true 且 emailVerifiedAt 非空
+  // （合取；存量 true-but-无时间戳 的行不算）。默认 false：默认注册保持即时可下单
+  // （emailVerified=false 是真实状态，不再伪造「已验证」）。
+  // 补验证出口：/api/auth/verify-email/resend。
+  if (user && env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT && !emailProofSatisfied(user)) {
     throw forbidden(
       "Please verify your email address before placing an order. Check your inbox for the verification link.",
     );

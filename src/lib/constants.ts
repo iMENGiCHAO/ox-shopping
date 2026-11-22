@@ -72,9 +72,9 @@ export const ALLOWED_IMAGE_MIME = [
 /** 验证码/令牌有效期(秒) */
 export const EMAIL_TOKEN_TTL = 24 * 3600; // 邮箱验证 24h
 /**
- * 注册确认令牌有效期(秒)：24h。
- * 该令牌承载「待创建账号」的凭据快照（邮箱 + 口令哈希），比邮箱验证令牌
- * 更敏感（凭它 + 口令即可建号），但仍需邮箱所有者收到邮件才能拿到，
- * 因此与邮箱验证同口径给 24h，避免用户出差回来链接就过期。
+ * 严格注册「待建号申请」有效期(秒)：1h（Task 2 绑定决策）。
+ * 申请行（pending_registrations）里存的是口令哈希 + 不透明令牌的 SHA-256 ——
+ * 凭「链接里的令牌 + 再输一次口令」才能建号。确认窗口收紧到 1h：
+ * 令牌一次性且链接可重发（注册接口重发即覆盖旧申请），无需为可用性放宽窗口。
  */
-export const REGISTER_TOKEN_TTL = 24 * 3600;
+export const PENDING_REGISTRATION_TTL = 3600;

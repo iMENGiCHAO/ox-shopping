@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, beforeAll, afterAll, vi } from "vitest";
-import { callApi, getData, CookieJar } from "../helpers/api";
+import { callApi, getData, CookieJar, testClientKey } from "../helpers/api";
 import { prisma } from "@/lib/prisma";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
 
@@ -11,12 +12,56 @@ import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
  * 严格模式要用环境变量切换，且模块级 env 解析发生在 import 时，
  * 所以必须 `vi.resetModules()` 后再动态 import 路由。
  *
+ * Task 2 绑定决策下的确认流程：
+ *   - 申请落 PendingRegistration：**口令哈希只进数据库**；
+ *   - 确认链接里只有 32 字节 CSPRNG 不透明令牌（库里只存其 SHA-256），1 小时过期；
+ *   - 确认邮件走持久 MailOutbox（先落库再发送，失败有重试兜底）；
+ *   - 完成注册 = 原子「消费申请 + 建号」，令牌一次性。
+ *
  * 覆盖：
  *   1. 已注册邮箱 vs 未注册邮箱 → 状态码、响应体、Cookie 三者完全一致；
- *   2. 申请阶段不落库、不下发会话；
- *   3. 完成注册才真正建号（且口令对不上时建不出号 —— 防邮箱抢注）。
+ *   2. 申请阶段不落 users、不下发会话；确认链接不含口令哈希；
+ *   3. 完成注册才真正建号（口令对不上建不出号 —— 防邮箱抢注），令牌只能消费一次；
+ *   4. 过期令牌拒绝；完成后 emailVerified=true 且 emailVerifiedAt 非空。
  */
 const unique = () => `strict-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
+
+const sha256Hex = (input: string): string => createHash("sha256").update(input).digest("hex");
+
+/**
+ * 清理本用例的三类数据。pendingRegistration 表在 Task 2 迁移之后才存在，
+ * 用可选链容忍模型缺席（RED 阶段旧 Prisma Client 上没有它）。
+ */
+async function cleanup(email: string) {
+  await prisma.user.deleteMany({ where: { email } });
+  const models = prisma as unknown as Record<
+    string,
+    { deleteMany(query: unknown): Promise<unknown> } | undefined
+  >;
+  await models.mailOutbox?.deleteMany({ where: { to: email } });
+  await models.pendingRegistration?.deleteMany({ where: { email } });
+}
+
+/** 严格模式注册后，从持久 MailOutbox 的确认链接里取不透明令牌 */
+async function outboxToken(email: string): Promise<string> {
+  const row = await prisma.mailOutbox.findFirst({
+    where: { to: email, template: "register-confirm" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!row) throw new Error("register-confirm 确认邮件未进入 MailOutbox（严格注册必须先落队列）");
+  const link = (row.data as { link?: string }).link ?? "";
+  return new URL(link).searchParams.get("token") ?? "";
+}
+
+async function resetRegisterLimits(email: string) {
+  const { resetRateLimit } = await import("@/lib/rate-limit");
+  for (const ip of ["unknown", "127.0.0.1", testClientKey()]) {
+    await resetRateLimit(`register:${ip}`);
+    await resetRateLimit(`register-complete:${ip}`);
+  }
+  await resetRateLimit("register:__global__");
+  await resetRateLimit(`register-email:${email}`);
+}
 
 describe("注册严格模式（零邮箱枚举）", () => {
   beforeAll(() => {
@@ -32,7 +77,6 @@ describe("注册严格模式（零邮箱枚举）", () => {
   it("已注册 / 未注册邮箱的注册响应完全一致，且不落库、不下发会话", async () => {
     const { POST: registerPost } = await import("@/app/api/auth/register/route");
     const { hashPassword } = await import("@/lib/auth/password");
-    const { resetRateLimit } = await import("@/lib/rate-limit");
 
     const existingEmail = unique();
     const freshEmail = unique();
@@ -49,7 +93,7 @@ describe("注册严格模式（零邮箱枚举）", () => {
     });
 
     for (const email of [existingEmail, freshEmail]) {
-      await resetRateLimit(`register-email:${email}`);
+      await resetRegisterLimits(email);
     }
 
     const existingRes = await callApi(registerPost, {
@@ -71,29 +115,76 @@ describe("注册严格模式（零邮箱枚举）", () => {
     const freshJar = new CookieJar();
     freshJar.absorb(freshRes);
     expect(existingJar.get(ACCESS_TOKEN_COOKIE)).toBeUndefined();
+    expect(freshJar.get(REFRESH_TOKEN_COOKIE)).toBeUndefined();
     expect(freshJar.get(ACCESS_TOKEN_COOKIE)).toBeUndefined();
-    expect(existingJar.get(REFRESH_TOKEN_COOKIE)).toBeUndefined();
     expect(freshJar.get(REFRESH_TOKEN_COOKIE)).toBeUndefined();
 
-    // 申请阶段不落库
+    // 申请阶段不落 users 表
     expect(await prisma.user.findUnique({ where: { email: freshEmail } })).toBeNull();
 
-    await prisma.user.deleteMany({ where: { email: existingEmail } });
+    await cleanup(existingEmail);
+    await cleanup(freshEmail);
   });
 
-  it("完成注册才真正建号；口令对不上时建不出号（防邮箱抢注）", async () => {
-    const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
-    const { hashPassword } = await import("@/lib/auth/password");
-    const { signRegisterToken } = await import("@/lib/auth/jwt");
-
+  it("确认链接只带 32 字节不透明令牌：URL 与库里都不含口令哈希，1 小时过期", async () => {
+    const { POST: registerPost } = await import("@/app/api/auth/register/route");
     const email = unique();
-    const token = await signRegisterToken({
-      email,
-      name: "严格模式",
-      passwordHash: await hashPassword("User@123456"),
-    });
+    const password = "User@123456";
+    await resetRegisterLimits(email);
 
-    // 口令不对 → 建不出号
+    const res = await callApi(registerPost, {
+      method: "POST",
+      body: { email, name: "严格模式", password },
+    });
+    expect(res.status).toBe(200);
+
+    // 确认邮件必须先进持久 MailOutbox（先落库再发送，进程崩溃也有重试兜底）
+    const outbox = await prisma.mailOutbox.findFirst({
+      where: { to: email, template: "register-confirm" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(outbox).not.toBeNull();
+    const link = (outbox!.data as { link?: string }).link ?? "";
+    const token = new URL(link).searchParams.get("token") ?? "";
+
+    // 32 字节 CSPRNG → base64url 恰为 43 字符；且不是 JWT（无点分段）
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // URL 只有一个 token 参数：口令哈希（以及任何口令材料）不进 URL
+    expect([...new URL(link).searchParams.keys()]).toEqual(["token"]);
+    expect(link).not.toContain("password");
+    expect(link).not.toContain(password);
+
+    // 待建号申请落库：口令哈希只存 DB（bcrypt，非明文）；库里只有令牌的 SHA-256
+    const pending = await prisma.pendingRegistration.findUnique({ where: { email } });
+    expect(pending).not.toBeNull();
+    expect(pending!.passwordHash.startsWith("$2")).toBe(true);
+    expect(link).not.toContain(pending!.passwordHash);
+    expect(pending!.tokenHash).toBe(sha256Hex(token));
+
+    // 1 小时过期（留 5 分钟钟摆容差）
+    const ttlMs = (pending!.expiresAt as Date).getTime() - Date.now();
+    expect(ttlMs).toBeGreaterThan(55 * 60 * 1000);
+    expect(ttlMs).toBeLessThanOrEqual(61 * 60 * 1000);
+
+    // 申请阶段不建号
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+
+    await cleanup(email);
+  });
+
+  it("口令对不上建不出号；口令对了建号 + 会话 + 真实验证时间戳", async () => {
+    const { POST: registerPost } = await import("@/app/api/auth/register/route");
+    const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
+    const email = unique();
+    await resetRegisterLimits(email);
+
+    await callApi(registerPost, {
+      method: "POST",
+      body: { email, name: "严格模式", password: "User@123456" },
+    });
+    const token = await outboxToken(email);
+
+    // 口令不对 → 建不出号（防邮箱抢注）
     const wrong = await callApi(completePost, {
       method: "POST",
       body: { token, password: "Wrong@123456" },
@@ -114,6 +205,156 @@ describe("注册严格模式（零邮箱枚举）", () => {
     jar.absorb(ok);
     expect(jar.get(ACCESS_TOKEN_COOKIE)).toBeTruthy();
 
-    await prisma.user.deleteMany({ where: { email } });
+    // 点开邮件链接本身就是邮箱归属证明：true + 非空时间戳（两者一起置上）
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.emailVerified).toBe(true);
+    expect(user.emailVerifiedAt).not.toBeNull();
+
+    await cleanup(email);
+  });
+
+  it("令牌只能消费一次：重放同一确认链接被拒，不建第二个号", async () => {
+    const { POST: registerPost } = await import("@/app/api/auth/register/route");
+    const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
+    const email = unique();
+    await resetRegisterLimits(email);
+
+    await callApi(registerPost, {
+      method: "POST",
+      body: { email, name: "严格模式", password: "User@123456" },
+    });
+    const token = await outboxToken(email);
+
+    const first = await callApi(completePost, {
+      method: "POST",
+      body: { token, password: "User@123456" },
+    });
+    expect(first.status).toBe(200);
+
+    // 申请行已随建号原子删除
+    expect(await prisma.pendingRegistration.findUnique({ where: { email } })).toBeNull();
+
+    // 重放 → 拒绝
+    const replay = await callApi(completePost, {
+      method: "POST",
+      body: { token, password: "User@123456" },
+    });
+    expect(replay.status).toBe(400);
+    expect(await prisma.user.count({ where: { email } })).toBe(1);
+
+    await cleanup(email);
+  });
+
+  it("过期令牌（1 小时 TTL）不能完成注册", async () => {
+    const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
+    const { hashPassword } = await import("@/lib/auth/password");
+    const email = unique();
+    const token = "expired-token-for-ttl-test-0000000000";
+
+    await prisma.pendingRegistration.create({
+      data: {
+        email,
+        name: "过期测试",
+        passwordHash: await hashPassword("User@123456"),
+        tokenHash: sha256Hex(token),
+        expiresAt: new Date(Date.now() - 1000),
+      },
+    });
+
+    const res = await callApi(completePost, {
+      method: "POST",
+      body: { token, password: "User@123456" },
+    });
+    expect(res.status).toBe(400);
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+
+    await cleanup(email);
+  });
+});
+
+describe("REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT 下单门控", () => {
+  beforeAll(() => {
+    vi.stubEnv("REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT", "true");
+    vi.resetModules();
+  });
+
+  afterAll(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it("开启时 emailVerified=true 且 emailVerifiedAt 非空才可下单（合取，缺一不可）", async () => {
+    const { POST: ordersPost } = await import("@/app/api/orders/route");
+    const { signAccessToken } = await import("@/lib/auth/jwt");
+    const { resetRateLimit } = await import("@/lib/rate-limit");
+
+    const product = await prisma.product.findFirstOrThrow({
+      where: { status: "ACTIVE", stock: { gt: 5 } },
+    });
+
+    // 三种邮箱状态：未验证 / 存量「true 但无时间戳」/ 真实验证（true + 时间戳）
+    const cases: {
+      label: string;
+      emailVerified: boolean;
+      emailVerifiedAt: Date | null;
+      want: number;
+    }[] = [
+      { label: "未验证", emailVerified: false, emailVerifiedAt: null, want: 403 },
+      // 关键合取项：布尔位可能来自存量数据（迁移不回填时间戳），没有真实验证时间就不算已证明
+      { label: "存量true但无时间戳", emailVerified: true, emailVerifiedAt: null, want: 403 },
+      { label: "真实验证", emailVerified: true, emailVerifiedAt: new Date(), want: 200 },
+    ];
+
+    for (const c of cases) {
+      const email = unique();
+      const user = await prisma.user.create({
+        data: {
+          email,
+          name: `门控-${c.label}`,
+          passwordHash: "gate-test-not-a-login-hash",
+          role: "CUSTOMER",
+          emailVerified: c.emailVerified,
+          emailVerifiedAt: c.emailVerifiedAt,
+        },
+      });
+      const address = await prisma.address.create({
+        data: {
+          userId: user.id,
+          recipientName: "门控收货人",
+          phone: "13800138000",
+          province: "广东省",
+          city: "深圳市",
+          district: "南山区",
+          detail: "科技园路 9 号",
+        },
+      });
+
+      await resetRateLimit(`order-create:${user.id}`);
+      const accessToken = await signAccessToken({
+        sub: user.id,
+        email,
+        name: user.name,
+        role: "CUSTOMER",
+      });
+      const res = await callApi(ordersPost, {
+        method: "POST",
+        cookies: { [ACCESS_TOKEN_COOKIE]: accessToken },
+        body: {
+          items: [{ productId: product.id, quantity: 1 }],
+          addressId: address.id,
+          contactEmail: email,
+        },
+      });
+      expect(res.status, c.label).toBe(c.want);
+
+      const body = (await res.clone().json()) as {
+        data?: { order?: { orderNumber: string } };
+      };
+      if (body.data?.order?.orderNumber) {
+        await prisma.order.deleteMany({ where: { orderNumber: body.data.order.orderNumber } });
+      }
+      await prisma.address.deleteMany({ where: { userId: user.id } });
+      await prisma.user.deleteMany({ where: { id: user.id } });
+    }
   });
 });

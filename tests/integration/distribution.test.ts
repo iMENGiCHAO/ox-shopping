@@ -53,8 +53,6 @@ async function registerUser(tag: string, refCode?: string): Promise<Actor> {
 
   const { POST } = await import("@/app/api/auth/register/route");
   const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
-  const { hashPassword } = await import("@/lib/auth/password");
-  const { signRegisterToken } = await import("@/lib/auth/jwt");
   const mail = email(tag);
   const name = `分销测试${tag}`;
   const refCookies = refCode ? { [DIST_REF_COOKIE]: signRefCookie(refCode) } : undefined;
@@ -75,12 +73,16 @@ async function registerUser(tag: string, refCode?: string): Promise<Actor> {
     data = body.data as { user: { id: string } };
   } else {
     // 严格模式（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）：账号在「完成注册」才落地，
-    // 推广钩子也挂在完成环节，所以这一步必须带推广 cookie
-    const token = await signRegisterToken({
-      email: mail,
-      name,
-      passwordHash: await hashPassword(PASSWORD),
+    // 推广钩子也挂在完成环节，所以这一步必须带推广 cookie。
+    // 确认链接只带不透明令牌 —— 从持久 MailOutbox 的确认邮件里取同一个令牌。
+    const outbox = await prisma.mailOutbox.findFirst({
+      where: { to: mail, template: "register-confirm" },
+      orderBy: { createdAt: "desc" },
     });
+    if (!outbox) throw new Error("严格模式注册未排队确认邮件（MailOutbox 缺 register-confirm 行）");
+    const link = (outbox.data as { link?: string }).link ?? "";
+    const token = new URL(link).searchParams.get("token");
+    if (!token) throw new Error("确认链接缺少不透明 token 参数");
     const done = await callApi(completePost, {
       method: "POST",
       body: { token, password: PASSWORD },
@@ -95,7 +97,7 @@ async function registerUser(tag: string, refCode?: string): Promise<Actor> {
   // 就已是已验证态（点开邮件链接即证明邮箱归属），这里保留一次显式置位以防口径变化。
   await prisma.user.update({
     where: { id: data.user.id },
-    data: { emailVerified: true },
+    data: { emailVerified: true, emailVerifiedAt: new Date() },
   });
 
   await prisma.address.create({

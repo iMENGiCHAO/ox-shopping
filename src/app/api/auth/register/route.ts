@@ -2,8 +2,9 @@ import { apiHandler, json, readJson } from "@/lib/api";
 import { badRequest, conflict, rateLimited } from "@/lib/errors";
 import { hashPassword, verifyPassword, DUMMY_PASSWORD_HASH } from "@/lib/auth/password";
 import { issueSession, setAuthCookies, toSessionUser } from "@/lib/auth/session";
-import { signRegisterToken } from "@/lib/auth/jwt";
-import { sendMail } from "@/lib/mail";
+import { signEmailToken } from "@/lib/auth/jwt";
+import { queueMail } from "@/server/services/mail-outbox.service";
+import { createPendingRegistration } from "@/server/services/registration.service";
 import { audit } from "@/lib/audit";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
@@ -70,20 +71,25 @@ export const POST = apiHandler(async (req) => {
 
   // ─────────────────────────────────────────────────────────────
   // 严格模式：统一回执 + 邮件确认建号（零枚举）
+  //
+  // Task 2 绑定决策：口令哈希**只进数据库**（pending_registrations）；
+  // 确认链接里只带 32 字节 CSPRNG 不透明令牌，库里只存它的 SHA-256 ——
+  // URL / 访问日志 / MailOutbox 里都没有任何口令材料，1 小时过期、一次性。
   // ─────────────────────────────────────────────────────────────
   if (env.REGISTER_REQUIRE_EMAIL_VERIFICATION) {
-    // 口令哈希在这里算好放进令牌：完成注册时直接落库，避免二次哈希。
     const passwordHash = await hashPassword(input.password);
-    const token = await signRegisterToken({
+    const token = await createPendingRegistration({
       email: input.email,
       name: input.name,
       passwordHash,
     });
 
-    // 邮件服务异常不能让注册 500 —— 降级为审计记录。
-    // 账号本来就没建，用户重新提交一次即可拿到新链接（限流兜底）。
+    // 确认邮件走持久 MailOutbox（先落库再发送）：进程在发送前崩溃也有 cron
+    // 重试兜底，注册申请不因邮件服务抖动而丢失。
+    // 邮件服务异常不能让注册 500 —— queueMail 内部吞错并排队重试；这里再
+    // 兜一层审计记录（账号本来就没建，用户重新提交一次即可拿到新链接）。
     try {
-      await sendMail({
+      await queueMail({
         to: input.email,
         template: "register-confirm",
         data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
@@ -139,11 +145,13 @@ export const POST = apiHandler(async (req) => {
         name: input.name,
         passwordHash,
         role: "CUSTOMER",
-        // 注册时填写的邮箱按「已验证」处理：顾客当场就能下单，不被邮箱验证门控拦住
-        // （/api/orders 的 D2 门控只拦「改过邮箱但没验证」的账号 —— 那才是真正
-        //   会出现「订单通知寄不到」的场景）。
-        // 真正的邮箱归属证明在「改邮箱」流程里：改邮箱会置回 false 并要求重新验证。
-        emailVerified: true,
+        // Task 2 绑定决策：注册时填写的邮箱**不再伪装成已验证** ——
+        // emailVerified=false / emailVerifiedAt=null 是真实的邮箱状态；
+        // 验证邮件在下方进持久队列，点 /auth/verify-email 链接后才置为已验证。
+        // 默认模式下单不被邮箱门控拦住（REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT
+        // 默认 false —— 顾客当场就能逛能买，注册漏斗不加摩擦）。
+        emailVerified: false,
+        emailVerifiedAt: null,
       },
     });
   } catch (err) {
@@ -178,6 +186,19 @@ export const POST = apiHandler(async (req) => {
     userId: user.id,
     refCookie: req.cookies.get(DIST_REF_COOKIE)?.value ?? null,
     req,
+  });
+
+  // 排队验证邮件（持久 MailOutbox，先落库再发送）：emailVerified=false 是真实状态，
+  // 用户点 /auth/verify-email?token=… 链接后 verify-email 路由才置 true + 时间戳。
+  // queueMail 永不抛异常（内部已吞错排队重试），安全地 fire-and-forget。
+  const emailToken = await signEmailToken(
+    { sub: user.id, email: user.email, purpose: "verify-email" },
+    "verify-email",
+  );
+  void queueMail({
+    to: user.email,
+    template: "verify-email",
+    data: { name: user.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
   });
 
   return res;

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getClientIp } from "@/lib/server/utils-server";
+import { prisma } from "@/lib/prisma";
 
 /**
  * 集成测试工具：直接调用 Next.js Route Handler（无需启动服务器）。
@@ -125,8 +126,6 @@ export async function login(email: string, password: string, jar = new CookieJar
 export async function registerAndLogin(email: string, password = "User@123456") {
   const { POST: registerPost } = await import("@/app/api/auth/register/route");
   const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
-  const { hashPassword } = await import("@/lib/auth/password");
-  const { signRegisterToken } = await import("@/lib/auth/jwt");
   const { resetRateLimit } = await import("@/lib/rate-limit");
 
   for (const ip of ["127.0.0.1", "unknown", testClientKey()]) {
@@ -150,13 +149,17 @@ export async function registerAndLogin(email: string, password = "User@123456") 
     return { jar, registerResponse: res, user: body.data.user };
   }
 
-  // 严格模式（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）：账号在「完成注册」才落地，
-  // 这里用服务端同一套签发函数造令牌（测试与服务端同进程，不必真的收邮件）
-  const token = await signRegisterToken({
-    email,
-    name,
-    passwordHash: await hashPassword(password),
+  // 严格模式（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）：账号在「完成注册」才落地。
+  // 确认链接只带不透明令牌（口令哈希只落 pending_registrations），测试从持久
+  // MailOutbox 的确认邮件里取同一个令牌（测试与服务端同进程，不必真的收邮件）。
+  const outbox = await prisma.mailOutbox.findFirst({
+    where: { to: email, template: "register-confirm" },
+    orderBy: { createdAt: "desc" },
   });
+  if (!outbox) throw new Error("严格模式注册未排队确认邮件（MailOutbox 缺 register-confirm 行）");
+  const link = (outbox.data as { link?: string }).link ?? "";
+  const token = new URL(link).searchParams.get("token");
+  if (!token) throw new Error("确认链接缺少不透明 token 参数");
   const done = await callApi(completePost, {
     method: "POST",
     body: { token, password },
