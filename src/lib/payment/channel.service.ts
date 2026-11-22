@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound } from "@/lib/errors";
 import { decryptChannelConfig, encryptChannelConfig } from "@/lib/payment/channel-crypto";
 import { getProvider, CHANNEL_META } from "@/lib/payment/providers";
 import type { PaymentChannelRuntime } from "@/lib/payment/provider";
-import { mockPaymentAllowedInProd } from "@/lib/env";
+import { effectivePaymentMode, env, mockPaymentAllowedInProd } from "@/lib/env";
 
 /**
  * 支付渠道读写服务。
@@ -62,6 +62,47 @@ export async function listChannelsRuntime(): Promise<PaymentChannelRuntime[]> {
 export async function getChannelRuntimeByCode(code: string): Promise<PaymentChannelRuntime | null> {
   const row = await prisma.paymentChannel.findUnique({ where: { code } });
   return row ? toRuntime(row) : null;
+}
+
+export interface StripeRuntimeReadiness {
+  ready: boolean;
+  source: "env" | "db" | "mock" | "none";
+  reason: string;
+}
+
+/** Resolve real payment readiness from env or the admin-configured DB channel. */
+export async function getStripeRuntimeReadiness(): Promise<StripeRuntimeReadiness> {
+  if (env.PAYMENT_MODE === "mock") {
+    return mockPaymentAllowedInProd
+      ? { ready: true, source: "mock", reason: "Mock payment is explicitly allowed" }
+      : { ready: false, source: "none", reason: "Mock payment is disabled in production" };
+  }
+
+  if (effectivePaymentMode === "stripe" && env.STRIPE_WEBHOOK_SECRET.trim()) {
+    return {
+      ready: true,
+      source: "env",
+      reason: "Environment Stripe secret and webhook are configured",
+    };
+  }
+
+  const channel = await getChannelRuntimeByCode("stripe");
+  if (channel?.enabled) {
+    const provider = getProvider(channel.provider);
+    const configured = provider.isConfigured(channel.config);
+    const ready = configured && (provider.isReady ? provider.isReady(channel.config) : true);
+    if (ready)
+      return { ready: true, source: "db", reason: "Admin-configured Stripe channel is ready" };
+  }
+
+  if (mockPaymentAllowedInProd) {
+    return {
+      ready: true,
+      source: "mock",
+      reason: "No real Stripe channel; mock payment is explicitly allowed",
+    };
+  }
+  return { ready: false, source: "none", reason: "No ready Stripe channel in env or database" };
 }
 
 /**
@@ -207,7 +248,9 @@ export async function setChannelEnabled(id: string, enabled: boolean): Promise<v
     const runtime = toRuntime(channel);
     const provider = getProvider(runtime.provider);
     if (!provider.isConfigured(runtime.config)) {
-      throw badRequest("Configure this channel before enabling it — an unconfigured channel cannot accept payments");
+      throw badRequest(
+        "Configure this channel before enabling it — an unconfigured channel cannot accept payments",
+      );
     }
     // 生产环境守卫：mock 渠道（免费下单）不允许在生产启用——
     // 防止「后台一键启用 → 所有订单免费」。本地演示与测试不受影响。

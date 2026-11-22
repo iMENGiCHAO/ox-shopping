@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { env } from "@/lib/env";
+import { getStripeRuntimeReadiness } from "@/lib/payment/channel.service";
+import { getMailRuntimeConfig } from "@/server/services/mail-config.service";
+import { mailRuntimeConfigIssues } from "@/lib/mail-config-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +25,35 @@ export async function GET() {
         timer = setTimeout(() => reject(new Error("database readiness timeout")), DB_TIMEOUT_MS);
       }),
     ]);
+    const [payment, mailConfig] = await Promise.all([
+      getStripeRuntimeReadiness(),
+      getMailRuntimeConfig(),
+    ]);
+    const mailIssues = env.REQUIRE_STRONG_SECRETS ? mailRuntimeConfigIssues(mailConfig) : [];
+    if (!payment.ready || mailIssues.length > 0) {
+      return NextResponse.json(
+        {
+          status: "unavailable",
+          probe: "readyz",
+          database: "ok",
+          payment: payment.ready ? "ok" : "unavailable",
+          mail: mailIssues.length > 0 ? "unavailable" : "ok",
+          reason: !payment.ready ? payment.reason : mailIssues.join("; "),
+          time: new Date().toISOString(),
+        },
+        { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
+      );
+    }
     return NextResponse.json(
-      { status: "ok", probe: "readyz", database: "ok", time: new Date().toISOString() },
+      {
+        status: "ok",
+        probe: "readyz",
+        database: "ok",
+        payment: "ok",
+        mail: "ok",
+        paymentSource: payment.source,
+        time: new Date().toISOString(),
+      },
       { headers: { "Cache-Control": "no-store, max-age=0" } },
     );
   } catch {

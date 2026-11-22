@@ -43,10 +43,7 @@ import { sanitizePlainText } from "@/lib/sanitize";
 import { assertValidSpecs, specKey } from "@/server/services/cart.service";
 import type { SpecSelection } from "@/server/services/cart.service";
 import { calculateShippingFee } from "@/server/services/shipping.service";
-import {
-  assertRatesUsableForMoney,
-  RateUnavailableError,
-} from "@/components/shop/currency-server";
+import { assertRatesUsableForMoney, RateUnavailableError } from "@/components/shop/currency-server";
 import { serviceUnavailable } from "@/lib/errors";
 import {
   allocateLineAmounts,
@@ -502,9 +499,7 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
     rateSnap = await assertRatesUsableForMoney();
   } catch (err) {
     if (err instanceof RateUnavailableError) {
-      throw serviceUnavailable(
-        "汇率服务暂时不可用，无法按当前汇率结算，请稍后再试或切换币种",
-      );
+      throw serviceUnavailable("汇率服务暂时不可用，无法按当前汇率结算，请稍后再试或切换币种");
     }
     throw err;
   }
@@ -1124,6 +1119,10 @@ export async function createPaymentUrl(
     });
     return url;
   }
+  // auto 没有 env/DB Stripe 时的最后回落也绝不能变成生产免费下单。
+  if (!mockPaymentAllowedInProd) {
+    throw badRequest("Mock payment is not available in production, please choose another one");
+  }
   return createMockPaymentUrl(order.orderNumber, order.accessToken);
 }
 
@@ -1236,12 +1235,16 @@ export async function markOrderPaid(
     );
     try {
       const session = await retrieveCheckoutSession(order.paymentSessionId);
-      const piId =
-        typeof session?.payment_intent === "string" ? session.payment_intent : null;
+      const piId = typeof session?.payment_intent === "string" ? session.payment_intent : null;
       if (piId) {
         // 幂等键（资金审计 D2）：同一取消单可能收到多个不同 event.id 的支付完成
         // 事件（或人工重放）——固定键让网关侧去重，不依赖「已退满」被动兜底
-        await createStripeRefund(piId, Number(order.total), undefined, `late-paid-${order.orderNumber}`);
+        await createStripeRefund(
+          piId,
+          Number(order.total),
+          undefined,
+          `late-paid-${order.orderNumber}`,
+        );
         logger.info(
           { orderId: order.id, paymentIntent: piId, amount: Number(order.total) },
           "[pay] 已取消订单退款已发起（原路全额）",
@@ -1288,7 +1291,12 @@ export async function markOrderPaid(
       // 支付会话后各付一次）→ 多收的钱必须原路退回，否则在本系统内无解
       // （退款申请封顶 order.total，第二笔无凭证）。
       logger.error(
-        { orderId: order.id, orderNumber: order.orderNumber, first: order.paymentId, second: paymentId },
+        {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          first: order.paymentId,
+          second: paymentId,
+        },
         "[pay] 检测到同一订单的二次支付，自动原路退回第二笔",
       );
       captureMessage(
@@ -1452,7 +1460,9 @@ export async function cancelOrder(
       throw badRequest("This order cannot be cancelled in its current state");
     const o = (await tx.order.findUnique({ where: { id: order.id }, include: { items: true } }))!;
 
-    const ids = [...new Set(o.items.map((it) => it.productId).filter((v): v is string => !!v))].sort();
+    const ids = [
+      ...new Set(o.items.map((it) => it.productId).filter((v): v is string => !!v)),
+    ].sort();
     if (ids.length > 0) {
       await tx.$queryRaw`SELECT id FROM products WHERE id IN (${Prisma.join(ids)}) FOR UPDATE`;
     }
@@ -1478,7 +1488,12 @@ export async function cancelOrder(
       // 同样进 restockedProductIds（P2-3 商用审计）：变体商品因取消从售罄变有货时，
       // 等待「到货提醒」的客户也要收到通知（notifyRestock 内部按组合匹配：
       // 只有被回补的那个组合回货才通知，其它组合触发不发；stock<=0 不发）。
-      if (await restoreVariantStock(tx, item as { productId: string | null; variantDeducted: unknown })) {
+      if (
+        await restoreVariantStock(
+          tx,
+          item as { productId: string | null; variantDeducted: unknown },
+        )
+      ) {
         await tx.product.update({
           where: { id: item.productId! },
           data: { soldCount: { decrement: item.quantity } },
@@ -1541,7 +1556,9 @@ export async function cancelOrder(
   // 「订单消失了但没人告诉我」是典型客诉源 —— 邮件对游客（contactEmail）
   // 和登录用户（回退账号邮箱）全覆盖，autoExpired 切换「未扣款可重下」口径。
   {
-    const user = order.userId ? await prisma.user.findUnique({ where: { id: order.userId } }) : null;
+    const user = order.userId
+      ? await prisma.user.findUnique({ where: { id: order.userId } })
+      : null;
     const mailTo = order.contactEmail ?? user?.email ?? null;
     if (mailTo) {
       void queueMail({
@@ -1677,10 +1694,18 @@ export async function updateOrderStatus(
   if (to === "SHIPPED") {
     // 发货必填物流信息：防止后台漏填导致用户无法追踪
     if (!effTrackingCompany) {
-      throw new ApiError(400, "BAD_REQUEST", "Missing carrier; please fill in tracking info before marking as shipped");
+      throw new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Missing carrier; please fill in tracking info before marking as shipped",
+      );
     }
     if (!effTrackingNumber) {
-      throw new ApiError(400, "BAD_REQUEST", "Missing tracking number; please fill in tracking info before marking as shipped");
+      throw new ApiError(
+        400,
+        "BAD_REQUEST",
+        "Missing tracking number; please fill in tracking info before marking as shipped",
+      );
     }
     data.shippedAt = new Date();
     data.trackingCompany = effTrackingCompany;
@@ -1776,7 +1801,9 @@ export async function updateOrderStatus(
   // 完成邮件：确认收货（用户手动/管理员/超时自动）全场景送达 —— 自动确认时
   // 用户没有任何操作，状态变更必须主动告知；手动确认也发（一致且无害）。
   if (to === "DELIVERED") {
-    const dUser = order.userId ? await prisma.user.findUnique({ where: { id: order.userId } }) : null;
+    const dUser = order.userId
+      ? await prisma.user.findUnique({ where: { id: order.userId } })
+      : null;
     const dMailTo = order.contactEmail ?? dUser?.email ?? null;
     if (dMailTo) {
       void queueMail({
@@ -1853,9 +1880,7 @@ export async function approveRefund(
     // 但订单可能在等待审批期间被 webhook 置为 REFUNDED 等态 —— 此前只靠
     // 占用额封顶间接兜住，这里在锁内显式再校验一次。
     if (!REFUNDABLE_STATUSES.includes(order.status)) {
-      throw badRequest(
-        `Order status is ${order.status}, which is not refundable anymore`,
-      );
+      throw badRequest(`Order status is ${order.status}, which is not refundable anymore`);
     }
     // 占用额聚合必须计入 FAILED（商用审计修复）：网关超时时本地置 FAILED，
     // 但 Stripe 侧可能已扣款、outbox 稍后会重试把它复活——若不计入，管理员还能
@@ -1917,12 +1942,20 @@ async function scheduleRefundRetry(
   await prisma.$transaction([
     prisma.refund.update({
       where: { id: refundId },
-      data: { status: "FAILED", ...(gatewayRefundId ? { gatewayRefundId } : {}), lastError: message },
+      data: {
+        status: "FAILED",
+        ...(gatewayRefundId ? { gatewayRefundId } : {}),
+        lastError: message,
+      },
     }),
     prisma.refundOutbox.update({
       where: { refundId },
       data: dead
-        ? { status: "COMPLETED", claimedAt: null, lastError: `死信(${REFUND_MAX_ATTEMPTS} 次重试均失败)：${message}` }
+        ? {
+            status: "COMPLETED",
+            claimedAt: null,
+            lastError: `死信(${REFUND_MAX_ATTEMPTS} 次重试均失败)：${message}`,
+          }
         : { status: "RETRY", nextAttemptAt: new Date(Date.now() + 60_000), lastError: message },
     }),
   ]);
@@ -2302,18 +2335,23 @@ export async function markOrderRefundedByGateway(
         if (!item.productId) continue;
         const p = map.get(item.productId);
         // 变体模式（SKU 矩阵）：组合粒度回补 + 商品级库存重算，跳过维度池路径。
-      // 同样进 restockedProductIds（P2-3 商用审计）：变体商品因取消从售罄变有货时，
-      // 等待「到货提醒」的客户也要收到通知（notifyRestock 内部按组合匹配：
-      // 只有被回补的那个组合回货才通知，其它组合触发不发；stock<=0 不发）。
-      if (await restoreVariantStock(tx, item as { productId: string | null; variantDeducted: unknown })) {
-        await tx.product.update({
-          where: { id: item.productId! },
-          data: { soldCount: { decrement: item.quantity } },
-        });
-        restockedProductIds.push(item.productId);
-        continue;
-      }
-      const hasRecord = item.stockDeducted > 0 || item.specDeducted != null;
+        // 同样进 restockedProductIds（P2-3 商用审计）：变体商品因取消从售罄变有货时，
+        // 等待「到货提醒」的客户也要收到通知（notifyRestock 内部按组合匹配：
+        // 只有被回补的那个组合回货才通知，其它组合触发不发；stock<=0 不发）。
+        if (
+          await restoreVariantStock(
+            tx,
+            item as { productId: string | null; variantDeducted: unknown },
+          )
+        ) {
+          await tx.product.update({
+            where: { id: item.productId! },
+            data: { soldCount: { decrement: item.quantity } },
+          });
+          restockedProductIds.push(item.productId);
+          continue;
+        }
+        const hasRecord = item.stockDeducted > 0 || item.specDeducted != null;
         const restoreQty =
           !hasRecord && p?.isPresale ? 0 : hasRecord ? item.stockDeducted : item.quantity;
         if (restoreQty > 0) {

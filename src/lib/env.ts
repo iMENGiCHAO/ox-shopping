@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { productionMailConfigIssues } from "@/lib/mail-config-guard";
 
 /**
  * 环境变量统一解析与校验。
@@ -278,6 +279,19 @@ export const PLACEHOLDER_BRAND = "Ox Shopping";
   }
 }
 
+// ---------- 生产守卫：真实邮件通道，禁止 console/缺凭据静默降级 ----------
+const productionMailIssues = productionMailConfigIssues(env);
+if (env.REQUIRE_STRONG_SECRETS && productionMailIssues.length > 0) {
+  const msg =
+    `[启动失败] 生产邮件无法真实投递：\n  - ${productionMailIssues.join("\n  - ")}\n` +
+    `生产必须配置 MAIL_PROVIDER=resend + RESEND_API_KEY，或 MAIL_PROVIDER=smtp + SMTP_HOST/SMTP_USER/SMTP_PASS。`;
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    console.warn(`[警告] ${msg}`);
+  } else {
+    throw new Error(msg);
+  }
+}
+
 export const isProduction = env.NODE_ENV === "production";
 
 /** Stripe 是否可用(密钥已配置且未强制 mock) */
@@ -305,12 +319,10 @@ export const effectivePaymentMode: "stripe" | "mock" =
 export const mockPaymentAllowedInProd: boolean =
   env.ALLOW_MOCK_PAYMENT_IN_PROD || !env.REQUIRE_STRONG_SECRETS;
 
-// ---------- 生产守卫：mock 支付（免费下单）直接拒绝启动 ----------
-if (
-  env.REQUIRE_STRONG_SECRETS &&
-  effectivePaymentMode === "mock" &&
-  !env.ALLOW_MOCK_PAYMENT_IN_PROD
-) {
+// ---------- 生产守卫：显式 mock 支付直接拒绝启动 ----------
+// PAYMENT_MODE=auto 允许无 env Stripe 的受控启动，以便读取后台 DB 渠道。
+// 真正的免费支付仍由 mockPaymentAllowedInProd 和 createPaymentUrl 的每个回落点拒绝。
+if (env.REQUIRE_STRONG_SECRETS && env.PAYMENT_MODE === "mock" && !env.ALLOW_MOCK_PAYMENT_IN_PROD) {
   const msg =
     `[启动失败] 生产环境(REQUIRE_STRONG_SECRETS=true)支付模式为 mock(模拟支付/免费下单)：\n` +
     `  - 若要真实收款：配置 STRIPE_SECRET_KEY(+STRIPE_WEBHOOK_SECRET) 或在后台「支付渠道 → Stripe」填入密钥\n` +

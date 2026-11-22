@@ -3,7 +3,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
 import { getMailStatus } from "@/lib/mail";
-import { listAdminChannels } from "@/lib/payment/channel.service";
+import { getStripeRuntimeReadiness, listAdminChannels } from "@/lib/payment/channel.service";
 
 /**
  * 上线自检（Launch Readiness）。
@@ -55,7 +55,7 @@ function redactRedisUrl(url: string): string {
 }
 
 export async function getLaunchReadiness(): Promise<LaunchReadiness> {
-  const [channels, seedAdmins] = await Promise.all([
+  const [channels, seedAdmins, paymentReadiness] = await Promise.all([
     listAdminChannels().catch(() => []),
     prisma.user
       .findMany({
@@ -63,6 +63,11 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
         select: { email: true },
       })
       .catch(() => []),
+    getStripeRuntimeReadiness().catch(() => ({
+      ready: false,
+      source: "none" as const,
+      reason: "Payment readiness query failed",
+    })),
   ]);
   const mail = await getMailStatus();
 
@@ -73,15 +78,13 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
      否则运营会以为「填了密钥就能收钱」。
      **mock 不算真实收款**：「模拟支付」本地演示可用，但它不产生任何真实资金流，
      把它算成就绪会造成伪绿（生产环境下 mock 会被守卫挡住）。 */
-  const payable = channels.filter((c) => c.enabled && c.ready && c.code !== "mock");
-  const mockOnly =
-    payable.length === 0 && channels.some((c) => c.enabled && c.ready && c.code === "mock");
-  if (payable.length > 0) {
+  const mockOnly = channels.some((c) => c.enabled && c.ready && c.code === "mock");
+  if (paymentReadiness.ready && paymentReadiness.source !== "mock") {
     items.push({
       key: "payment",
       label: "收款通道",
       status: "ready",
-      detail: `${payable.length} 个渠道可真实收款：${payable.map((c) => c.name).join("、")}`,
+      detail: `${paymentReadiness.source === "env" ? "环境变量" : "后台支付渠道"} Stripe 已就绪`,
       href: "/admin/payment-channels",
     });
   } else {
