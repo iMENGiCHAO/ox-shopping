@@ -235,6 +235,7 @@ export interface AdminRefund {
     total?: string | number;
     currency?: string;
     isCashOnDelivery?: boolean;
+    status?: string;
   };
   user?: { id?: string; name: string; email: string };
 }

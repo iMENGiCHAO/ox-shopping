@@ -83,6 +83,12 @@ describe("cookie consent and referral attribution", () => {
     expect(attributeOrder).toHaveBeenCalledTimes(2);
   });
 
+  it("reset button also revokes server-side tracking consent", () => {
+    const source = readFileSync("src/components/shop/reset-consent-button.tsx", "utf8");
+    expect(source).toMatch(/apiFetch\(["']\/api\/consent["']/);
+    expect(source).toMatch(/value:\s*["']necessary["']/);
+  });
+
   it("keeps production distribution off by default while local demo remains enabled", () => {
     expect(readFileSync("docker-compose.yml", "utf8")).toContain(
       "DISTRIBUTION_ENABLED: ${DISTRIBUTION_ENABLED:-false}",

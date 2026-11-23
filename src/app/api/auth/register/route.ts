@@ -88,11 +88,14 @@ export const POST = apiHandler(async (req) => {
     // 重试兜底，注册申请不因邮件服务抖动而丢失。
     // queueMail 永不抛异常（落库失败退化为直发、发送失败按退避排队重试），
     // 失败细节记在 MailOutbox.lastError —— 路由无需 try/catch，也不会 500。
-    await queueMail({
-      to: input.email,
-      template: "register-confirm",
-      data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
-    });
+    await queueMail(
+      {
+        to: input.email,
+        template: "register-confirm",
+        data: { name: input.name, link: `${env.SITE_URL}/auth/register/complete?token=${token}` },
+      },
+      { deferFirstAttempt: true },
+    );
 
     // 只记录「有人提交了注册申请」，不记录账号创建 —— 账号在完成环节才落地。
     await audit({
@@ -187,11 +190,14 @@ export const POST = apiHandler(async (req) => {
     { sub: user.id, email: user.email, purpose: "verify-email" },
     "verify-email",
   );
-  await queueMail({
-    to: user.email,
-    template: "verify-email",
-    data: { name: user.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
-  });
+  await queueMail(
+    {
+      to: user.email,
+      template: "verify-email",
+      data: { name: user.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
+    },
+    { deferFirstAttempt: true },
+  );
 
   return res;
 });

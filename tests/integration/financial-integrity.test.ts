@@ -4,10 +4,13 @@ import { callApi, getData, login } from "../helpers/api";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
 import bcrypt from "bcryptjs";
 
-const { createStripeRefund } = vi.hoisted(() => ({ createStripeRefund: vi.fn() }));
+const { createStripeRefund, retrieveCheckoutSession } = vi.hoisted(() => ({
+  createStripeRefund: vi.fn(),
+  retrieveCheckoutSession: vi.fn(),
+}));
 vi.mock("@/lib/payment/stripe", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/payment/stripe")>();
-  return { ...actual, createStripeRefund };
+  return { ...actual, createStripeRefund, retrieveCheckoutSession };
 });
 
 /**
@@ -61,6 +64,37 @@ async function cancelOrder(orderNumber: string): Promise<number> {
 
 describe("资金完整性：退款审批并发与部分退款", () => {
   describe("迟到支付凭据", () => {
+    it("有支付会话时也登记 Refund + Outbox 并完成退款", async () => {
+      createStripeRefund.mockResolvedValue({ id: "re_session_test", status: "succeeded" });
+      retrieveCheckoutSession.mockResolvedValue({ payment_intent: "pi_session_test" });
+      const { resetRateLimit } = await import("@/lib/rate-limit");
+      const buyer = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
+      await resetRateLimit(`order-create:${buyer.id}`);
+      const { orderNumber, total } = await createOrder();
+      expect(await cancelOrder(orderNumber)).toBe(200);
+      await prisma.order.update({
+        where: { orderNumber },
+        data: { paymentProvider: "stripe", paymentSessionId: "cs_session_test", paymentId: null },
+      });
+      const { markOrderPaid } = await import("@/server/services/order.service");
+      await markOrderPaid(orderNumber);
+      const refund = await prisma.refund.findUniqueOrThrow({
+        where: { idempotencyKey: `late-paid-${orderNumber}` },
+      });
+      expect(refund.status).toBe("REFUNDED");
+      expect(createStripeRefund).toHaveBeenCalledWith(
+        "pi_session_test",
+        total,
+        undefined,
+        `late-paid-${orderNumber}`,
+      );
+      expect(
+        (await prisma.refundOutbox.findUniqueOrThrow({ where: { refundId: refund.id } })).status,
+      ).toBe("COMPLETED");
+      await prisma.order.deleteMany({ where: { orderNumber } });
+      await resetRateLimit(`order-create:${buyer.id}`);
+    });
+
     it("无会话且无原 paymentId 时，worker 使用本次 PaymentIntent 完成退款", async () => {
       createStripeRefund.mockResolvedValue({ id: "re_late_test", status: "succeeded" });
       // 避免新增订单占用同一测试用户的全局限流额度，影响后续既有用例。

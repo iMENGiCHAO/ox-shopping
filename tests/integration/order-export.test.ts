@@ -65,4 +65,58 @@ describe("admin order export filters", () => {
     await prisma.order.deleteMany({ where: { id: { in: [pre.id, normal.id] } } });
     await prisma.product.update({ where: { id: preProduct.id }, data: { isPresale: false } });
   });
+
+  it("writes the order total only once for a multi-item order", async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
+    const product = await prisma.product.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: "EXPORT-MULTI-ITEM",
+        userId: user.id,
+        contactEmail: user.email,
+        status: "PAID",
+        subtotal: 10,
+        shippingFee: 0,
+        tax: 0,
+        discount: 0,
+        total: 10,
+        currency: "USD",
+        exchangeRate: 1,
+        addressSnapshot: { recipientName: "Export Test" },
+        items: {
+          create: [
+            {
+              productId: product.id,
+              productName: product.name,
+              sku: product.sku,
+              price: 6,
+              quantity: 1,
+              subtotal: 6,
+            },
+            {
+              productId: product.id,
+              productName: product.name,
+              sku: product.sku,
+              price: 4,
+              quantity: 1,
+              subtotal: 4,
+            },
+          ],
+        },
+      },
+    });
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@example.com" } });
+    await resetRateLimit(`admin-export:${admin.id}`);
+    const { jar } = await login("admin@example.com", "Admin@123456");
+    const { GET } = await import("@/app/api/admin/orders/export/route");
+    const response = await callApi(GET, { cookies: cookiesOf(jar) });
+    const lines = (await response.text())
+      .trim()
+      .split("\n")
+      .filter((line) => line.includes(order.orderNumber));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain(",USD,10,0,");
+    expect(lines[1]).not.toContain("10.00");
+    await prisma.order.delete({ where: { id: order.id } });
+  });
 });

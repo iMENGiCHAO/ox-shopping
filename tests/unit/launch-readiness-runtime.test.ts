@@ -35,4 +35,19 @@ describe("launch readiness payment source", () => {
     const result = await getLaunchReadiness();
     expect(result.items.find((item) => item.key === "payment")).toMatchObject({ status: "ready" });
   });
+
+  it("warns when unverified-email checkout is allowed by default", async () => {
+    readiness.mockResolvedValue({ ready: true, source: "env", reason: "env ready" });
+    mailStatus.mockResolvedValue({
+      deliverable: true,
+      effective: "resend",
+      from: "noreply@example.com",
+    });
+    findMany.mockResolvedValue([]);
+    const { getLaunchReadiness } = await import("@/server/services/launch-readiness.service");
+    const result = await getLaunchReadiness();
+    expect(result.items.find((item) => item.key === "email-proof")).toMatchObject({
+      status: "warn",
+    });
+  });
 });

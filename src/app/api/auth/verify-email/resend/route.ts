@@ -37,11 +37,14 @@ export const POST = apiHandler(async (req) => {
     { sub: fresh.id, email: fresh.email, purpose: "verify-email" },
     "verify-email",
   );
-  await queueMail({
-    to: fresh.email,
-    template: "verify-email",
-    data: { name: fresh.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
-  });
+  await queueMail(
+    {
+      to: fresh.email,
+      template: "verify-email",
+      data: { name: fresh.name, link: `${env.SITE_URL}/auth/verify-email?token=${emailToken}` },
+    },
+    { deferFirstAttempt: true },
+  );
 
   await audit({
     userId: fresh.id,

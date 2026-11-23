@@ -43,6 +43,7 @@ export interface QueueMailResult {
  */
 export async function queueMail<T extends MailTemplate>(
   input: { to: string; template: T; data: MailData[T] },
+  options: { deferFirstAttempt?: boolean } = {},
 ): Promise<QueueMailResult> {
   let outboxId: string;
   try {
@@ -62,6 +63,11 @@ export async function queueMail<T extends MailTemplate>(
     logger.error({ err, template: input.template }, "[mail-outbox] 落库失败，退化为直发");
     const result = await sendMail(input);
     return { queued: false, delivered: result.delivered };
+  }
+
+  if (options.deferFirstAttempt) {
+    // 注册/重发验证邮件只等待持久化，SMTP 黑洞不会阻塞用户流程；cron 负责首投。
+    return { queued: true, outboxId, delivered: false };
   }
 
   try {

@@ -212,6 +212,7 @@ export default function AdminRefundsPage() {
                               审核
                             </Button>
                           ) : refund.order?.isCashOnDelivery &&
+                            refund.order?.status === "DELIVERED" &&
                             ["APPROVED", "PENDING"].includes(refund.status) &&
                             !refund.offlineConfirmedAt ? (
                             <Button

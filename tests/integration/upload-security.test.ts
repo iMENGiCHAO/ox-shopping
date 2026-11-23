@@ -198,6 +198,17 @@ describe("upload ticket ownership and object safety", () => {
     expect(deleteCalls()).toHaveLength(0);
   });
 
+  it("does not delete an object while completion is validating it", async () => {
+    await makeTicket({ status: "VALIDATING", expiresAt: new Date(Date.now() - 1000) });
+    mockObject(png);
+    const { cleanupExpiredUploadTickets } = await import("@/lib/storage");
+    await cleanupExpiredUploadTickets();
+    expect(deleteCalls()).toHaveLength(0);
+    expect(await prisma.uploadTicket.findUnique({ where: { key } })).toMatchObject({
+      status: "VALIDATING",
+    });
+  });
+
   it("expires only ticket-owned pending objects and preserves completed history", async () => {
     await makeTicket({ expiresAt: new Date(Date.now() - 1000) });
     await makeTicket({ key: "uploads/products/2026/11/completed.png", status: "COMPLETED" });

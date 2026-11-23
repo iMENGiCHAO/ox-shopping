@@ -258,7 +258,8 @@ export async function completePresignedUpload(
 /** 清理过期票据对应的对象；只有同一持久票据指向的 key 才允许进入此路径。 */
 export async function cleanupExpiredUploadTickets(limit = 100): Promise<number> {
   const tickets = await prisma.uploadTicket.findMany({
-    where: { status: { in: ["PENDING", "VALIDATING"] }, expiresAt: { lt: new Date() } },
+    // VALIDATING 表示完成接口正在读对象，清理器绝不能中途删除；只处理待完成票据。
+    where: { status: "PENDING", expiresAt: { lt: new Date() } },
     orderBy: [{ expiresAt: "asc" }, { id: "asc" }],
     take: limit,
   });

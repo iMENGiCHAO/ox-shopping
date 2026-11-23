@@ -135,8 +135,7 @@ test.describe("视觉回归基线", () => {
   test("商品详情 PDP", async ({ page }) => {
     const hydrationErrors: string[] = [];
     page.on("console", (msg) => {
-      if (msg.text().includes("A tree hydrated but some attributes"))
-        hydrationErrors.push(msg.text());
+      if (msg.type() === "error" && /hydrat/i.test(msg.text())) hydrationErrors.push(msg.text());
     });
     // 固定商品（不再用"PLP 第一张卡"——shop.spec 全量购买会让第一张卡易主，
     // PDP 基线整页漂移；固定一个 E2E 不购买、库存稳定的商品）
@@ -164,8 +163,7 @@ test.describe("视觉回归基线", () => {
   test("搜索弹层", async ({ page }) => {
     const hydrationErrors: string[] = [];
     page.on("console", (msg) => {
-      if (msg.text().includes("A tree hydrated but some attributes"))
-        hydrationErrors.push(msg.text());
+      if (msg.type() === "error" && /hydrat/i.test(msg.text())) hydrationErrors.push(msg.text());
     });
     await page.goto("/");
     await settle(page);

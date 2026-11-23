@@ -1256,15 +1256,20 @@ export async function markOrderPaid(
       if (piId) {
         // 幂等键（资金审计 D2）：同一取消单可能收到多个不同 event.id 的支付完成
         // 事件（或人工重放）——固定键让网关侧去重，不依赖「已退满」被动兜底
-        await createStripeRefund(
-          piId,
-          Number(order.total),
-          undefined,
-          `late-paid-${order.orderNumber}`,
-        );
+        // 与无会话路径共用同一账本和 outbox，避免网关退了但 Refund 记录缺失。
+        await registerLatePaidRefund(order, { paymentId: piId });
+        const queued = await prisma.refund.findUnique({
+          where: { idempotencyKey: `late-paid-${order.orderNumber}` },
+        });
+        if (queued) await processRefundOutboxItem(queued.id);
         logger.info(
-          { orderId: order.id, paymentIntent: piId, amount: Number(order.total) },
-          "[pay] 已取消订单退款已发起（原路全额）",
+          {
+            orderId: order.id,
+            paymentIntent: piId,
+            amount: Number(order.total),
+            refundId: queued?.id,
+          },
+          "[pay] 已取消订单退款已登记并执行（原路全额）",
         );
       } else {
         captureMessage(

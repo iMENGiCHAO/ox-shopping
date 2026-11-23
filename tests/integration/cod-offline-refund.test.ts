@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/prisma";
 import { callApi, login } from "../helpers/api";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
@@ -120,6 +121,11 @@ describe("COD offline refund confirmation", () => {
     });
     expect(second.status).toBe(400);
     await prisma.order.deleteMany({ where: { id: orderId } });
+  });
+
+  it("shows offline confirmation only for delivered COD orders", () => {
+    const source = readFileSync("src/app/admin/refunds/page.tsx", "utf8");
+    expect(source).toContain('refund.order?.status === "DELIVERED"');
   });
 
   it("rejects customer confirmation with 403", async () => {

@@ -103,6 +103,22 @@ export async function getLaunchReadiness(): Promise<LaunchReadiness> {
     });
   }
 
+  items.push({
+    key: "email-proof",
+    label: "邮箱验证与下单",
+    status: env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT ? "ready" : "warn",
+    detail: env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT
+      ? "下单要求 emailVerified=true 且 emailVerifiedAt 非空"
+      : "当前允许未验证邮箱下单（兼容默认）；新账号不再伪造 emailVerified。高客诉/坏账场景建议开启 REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT",
+    ...(env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT
+      ? {}
+      : {
+          action:
+            "确认默认转化/通知风险，或开启 REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT 并让老账号补验",
+        }),
+    href: "/admin/settings",
+  });
+
   /* ② 邮件通道（阻塞级）：通道配置不全时 sendMail 静默降级为写日志 ——
      订单确认、发货通知、到货提醒、找回密码全部发不出去，而页面一切正常。 */
   items.push(

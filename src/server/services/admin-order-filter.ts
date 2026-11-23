@@ -42,7 +42,7 @@ export function buildAdminOrderWhere(input: AdminOrderFilterInput): Prisma.Order
       (fromDate && Number.isNaN(fromDate.getTime())) ||
       (toDate && Number.isNaN(toDate.getTime()))
     ) {
-      throw badRequest("日期格式不正确");
+      throw badRequest("Invalid date format");
     }
     const createdAt: Prisma.DateTimeFilter = {};
     if (fromDate) createdAt.gte = fromDate;

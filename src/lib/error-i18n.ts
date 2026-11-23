@@ -19,6 +19,7 @@ const ERROR_ZH: Record<string, string> = {
   "Resource not found": "资源不存在",
   "Too many requests, please try again later": "请求过于频繁，请稍后再试",
   "Invalid request parameters": "请求参数不合法",
+  "Invalid date format": "日期格式不正确",
   "Internal server error": "服务器内部错误",
   "Request body is not valid JSON": "请求体不是合法的 JSON",
   "CSRF validation failed, please refresh and retry": "CSRF 校验失败，请刷新页面后重试",
