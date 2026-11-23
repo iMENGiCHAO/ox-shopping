@@ -1173,9 +1173,26 @@ export async function registerLatePaidRefund(
 ): Promise<void> {
   const idempotencyKey = `late-paid-${order.orderNumber}`;
   const existing = await prisma.refund.findUnique({ where: { idempotencyKey } });
-  if (existing) return;
+  if (existing) {
+    // 历史已登记退款缺少交易凭据时允许补记，但绝不覆盖已有不同交易号。
+    if (opts.paymentId) {
+      await prisma.order.updateMany({
+        where: { id: order.id, paymentId: null },
+        data: { paymentId: opts.paymentId },
+      });
+    }
+    return;
+  }
   try {
     const refund = await prisma.$transaction(async (tx) => {
+      if (opts.paymentId) {
+        // 与 Refund + Outbox 同事务：worker 必须使用本次真实 PaymentIntent，
+        // 而不是取消订单时原本就为空、或另一笔交易的 paymentId。
+        await tx.order.updateMany({
+          where: { id: order.id, paymentId: null },
+          data: { paymentId: opts.paymentId },
+        });
+      }
       const created = await tx.refund.create({
         data: {
           orderId: order.id,
@@ -2299,7 +2316,9 @@ export async function markOrderRefundedByGateway(
   const updated = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
     const fresh = await tx.order.findUnique({ where: { id: order.id } });
-    if (!fresh || fresh.status === "REFUNDED") return fresh;
+    // CANCELLED 也是终态：支付前取消的订单发生迟到退款时，退款记录已完成，
+    // 但不能改成普通 REFUNDED 或再次回补库存。
+    if (!fresh || fresh.status === "REFUNDED" || fresh.status === "CANCELLED") return fresh;
     if (!["PAID", "PROCESSING", "SHIPPED", "DELIVERED"].includes(fresh.status)) {
       throw new ApiError(
         400,
