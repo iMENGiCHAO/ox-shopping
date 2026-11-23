@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/components/shop/lang-provider";
+import { apiFetch } from "@/lib/fetch-client";
+import { toast } from "sonner";
 
 const CONSENT_KEY = "cookie-consent";
 
@@ -19,6 +21,7 @@ const CONSENT_KEY = "cookie-consent";
 export function CookieConsent() {
   const t = useT();
   const [visible, setVisible] = useState(false);
+  const [pending, setPending] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -70,13 +73,22 @@ export function CookieConsent() {
 
   if (!visible) return null;
 
-  const accept = (value: "all" | "necessary") => {
+  const accept = async (value: "all" | "necessary") => {
+    setPending(true);
     try {
-      localStorage.setItem(CONSENT_KEY, value);
-    } catch {
-      /* ignore write failure */
+      // 跟踪授权以服务端 Cookie 为准；localStorage 只负责横幅展示状态。
+      await apiFetch("/api/consent", { method: "POST", body: JSON.stringify({ value }) });
+      try {
+        localStorage.setItem(CONSENT_KEY, value);
+      } catch {
+        /* private mode ignore */
+      }
+      setVisible(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Failed to save cookie preferences"));
+    } finally {
+      setPending(false);
     }
-    setVisible(false);
   };
 
   return (
@@ -95,10 +107,15 @@ export function CookieConsent() {
           .
         </p>
         <div className="flex shrink-0 gap-2">
-          <Button size="sm" variant="outline" onClick={() => accept("necessary")}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => void accept("necessary")}
+          >
             {t("Necessary only")}
           </Button>
-          <Button size="sm" onClick={() => accept("all")}>
+          <Button size="sm" disabled={pending} onClick={() => void accept("all")}>
             {t("Accept all")}
           </Button>
         </div>

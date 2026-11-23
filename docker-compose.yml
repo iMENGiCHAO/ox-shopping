@@ -154,8 +154,9 @@ services:
       # 进程内定时任务（订单超时取消 / 令牌清理 / 掉单对账 / 退款 outbox 重试）
       CRON_ENABLED: ${CRON_ENABLED:-true}
       CRON_INTERVAL_SECONDS: ${CRON_INTERVAL_SECONDS:-60}
-      # 分销模块总开关（false = API 全 404、入口隐藏、钩子零调用）
-      DISTRIBUTION_ENABLED: ${DISTRIBUTION_ENABLED:-true}
+      # 分销模块总开关（false = API 全 404、入口隐藏、钩子零调用）。
+      # 正式生产在隐私/税务/分销/KYC 签署前默认关闭；代码与本地演示仍可默认开启。
+      DISTRIBUTION_ENABLED: ${DISTRIBUTION_ENABLED:-false}
       # 客服联系方式兜底（后台「站点设置」未填写时使用）
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       SUPPORT_PHONE: ${SUPPORT_PHONE:-}

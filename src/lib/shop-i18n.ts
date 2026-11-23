@@ -200,6 +200,10 @@ const DICT: Dict = {
     zh: "已清除 Cookie 同意记录，下次访问时将重新询问",
   },
   "Reset cookie consent": { en: "Reset cookie consent", zh: "重置 Cookie 同意" },
+  "Failed to save cookie preferences": {
+    en: "Failed to save cookie preferences",
+    zh: "保存 Cookie 偏好失败，请稍后重试",
+  },
 
   /* ── Cart ─────────────────────────────────────────────────────── */
   "Your cart is empty": { en: "Your cart is empty", zh: "购物车是空的" },
@@ -701,7 +705,10 @@ const DICT: Dict = {
   },
   "Complete registration": { en: "Complete registration", zh: "完成注册" },
   "Registration complete!": { en: "Registration complete!", zh: "注册完成！" },
-  "Your account is ready — welcome!": { en: "Your account is ready — welcome!", zh: "账号已就绪，欢迎加入！" },
+  "Your account is ready — welcome!": {
+    en: "Your account is ready — welcome!",
+    zh: "账号已就绪，欢迎加入！",
+  },
   "Back to sign in": { en: "Back to sign in", zh: "返回登录" },
   "Missing registration token — please open this page through the link in the email.": {
     en: "Missing registration token — please open this page through the link in the email.",

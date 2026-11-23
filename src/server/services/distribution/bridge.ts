@@ -1,7 +1,11 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import { logger } from "@/lib/logger";
-import { DIST_REF_COOKIE_TTL_DAYS, isDistributionEnabled } from "@/lib/distribution/contract";
+import {
+  consentAllowsTracking,
+  DIST_REF_COOKIE_TTL_DAYS,
+  isDistributionEnabled,
+} from "@/lib/distribution/contract";
 import { verifyRefCookie } from "@/lib/distribution/referral";
 
 /**
@@ -46,7 +50,7 @@ export const distributionBridge = {
     refCookie?: string | null;
     req?: NextRequest;
   }): Promise<void> {
-    if (!isDistributionEnabled()) return;
+    if (!isDistributionEnabled() || !consentAllowsTracking(input.req)) return;
     try {
       const code = codeFromCookie(input.refCookie);
       if (!code) return;
@@ -70,7 +74,8 @@ export const distributionBridge = {
   }): Promise<void> {
     if (!isDistributionEnabled()) return;
     try {
-      const code = codeFromCookie(input.refCookie);
+      // 无码自然流量始终记录；只有带码推广归因需要 accept-all。
+      const code = consentAllowsTracking(input.req) ? codeFromCookie(input.refCookie) : null;
       const { attributeOrder } = await import("./bind.service");
       await attributeOrder({
         orderId: input.orderId,

@@ -108,6 +108,8 @@ services:
       # 演示账号（admin@example.com 等）：容器内 NODE_ENV=production 会让种子
       # 默认跳过它们（生产护栏），本地演示必须显式开启，否则后台无法登录。
       SEED_DEMO_ACCOUNTS: "true"
+      # 本地演示保留分销功能；生产 compose 合规签署前默认关闭。
+      DISTRIBUTION_ENABLED: "true"
 
 volumes:
   miniodata:

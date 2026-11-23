@@ -18,6 +18,7 @@ import {
   DIST_REF_COOKIE,
   DIST_REF_COOKIE_TTL_DAYS,
   isDistributionEnabled,
+  consentAllowsTracking,
 } from "@/lib/distribution/contract";
 import { normalizeReferralInput, signRefCookie } from "@/lib/distribution/referral";
 
@@ -119,7 +120,7 @@ export async function proxy(req: NextRequest) {
   // 签名后写入 cookie，供注册/下单时归因。不改 URL、不查库、不影响渲染，
   // 因此对商城是不可见的加法（DISTRIBUTION_ENABLED=false 时整段跳过）。
   let distRefCookie: string | null = null;
-  if (isDistributionEnabled()) {
+  if (isDistributionEnabled() && consentAllowsTracking(req)) {
     const raw =
       req.nextUrl.searchParams.get("ref") ??
       req.nextUrl.searchParams.get("distributor_id") ??

@@ -138,6 +138,8 @@ export async function registerAndLogin(email: string, password = "User@123456") 
   const name = "集成测试用户";
   const res = await callApi(registerPost, {
     method: "POST",
+    // 集成用例显式接受推广归因，隐私拒绝路径由 consent-distribution 专项覆盖。
+    cookies: { store_consent: "all" },
     body: { email, name, password },
   });
 
@@ -162,6 +164,7 @@ export async function registerAndLogin(email: string, password = "User@123456") 
   if (!token) throw new Error("确认链接缺少不透明 token 参数");
   const done = await callApi(completePost, {
     method: "POST",
+    cookies: { store_consent: "all" },
     body: { token, password },
   });
   const jar = new CookieJar();

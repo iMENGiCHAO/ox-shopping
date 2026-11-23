@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CookieJar, callApi, getData, login, testClientKey } from "../helpers/api";
 import { prisma } from "@/lib/prisma";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
-import { DIST_REF_COOKIE } from "@/lib/distribution/contract";
+import { DIST_REF_COOKIE, STORE_CONSENT_COOKIE } from "@/lib/distribution/contract";
 import { signRefCookie } from "@/lib/distribution/referral";
 import { resetRateLimit } from "@/lib/rate-limit";
 
@@ -55,12 +55,15 @@ async function registerUser(tag: string, refCode?: string): Promise<Actor> {
   const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
   const mail = email(tag);
   const name = `分销测试${tag}`;
-  const refCookies = refCode ? { [DIST_REF_COOKIE]: signRefCookie(refCode) } : undefined;
+  const refCookies = {
+    [STORE_CONSENT_COOKIE]: "all",
+    ...(refCode ? { [DIST_REF_COOKIE]: signRefCookie(refCode) } : {}),
+  };
   await resetRateLimit(`register-email:${mail}`);
   const res = await callApi(POST, {
     method: "POST",
     body: { email: mail, name, password: PASSWORD },
-    ...(refCookies ? { cookies: refCookies } : {}),
+    cookies: refCookies,
   });
   expect(res.status).toBe(200);
 
@@ -86,7 +89,7 @@ async function registerUser(tag: string, refCode?: string): Promise<Actor> {
     const done = await callApi(completePost, {
       method: "POST",
       body: { token, password: PASSWORD },
-      ...(refCookies ? { cookies: refCookies } : {}),
+      cookies: refCookies,
     });
     expect(done.status).toBe(200);
     jar.absorb(done);
@@ -143,6 +146,7 @@ async function placeOrder(
     method: "POST",
     cookies: {
       ...cookiesOf(actor.jar),
+      [STORE_CONSENT_COOKIE]: "all",
       ...(refCode ? { [DIST_REF_COOKIE]: signRefCookie(refCode) } : {}),
     },
     body: {
