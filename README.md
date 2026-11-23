@@ -37,6 +37,8 @@
 - 自建 JWT 认证：httpOnly Cookie + Refresh Token 轮换（重放检测）+ bcrypt(12) 密码哈希 + CSRF double-submit
 - Stripe Checkout + Webhook 签名验证 + 事件幂等为当前真实收款通道；支付宝/微信/银行卡/PayPal 为预留接口；模拟支付仅用于本地演示
 - 防超卖（下单事务内原子扣库存）、限流（Redis Lua 原子实现，可降级内存）、敏感操作审计日志、订单状态机校验
+- 上传 owner 票据与内容校验、一次性严格注册 token、真实邮箱验证时间、COD 线下退款确认、迟到支付凭据闭环
+- Cookie 同意控制推广归因、同源登录跳转、密码审批 CAS，生产支持 env 或后台 DB Stripe 配置
 
 **⚙️ 工程化**
 
@@ -54,14 +56,14 @@
 **逛店**：首页 · 集合索引 · 搜索弹层
 
 | ![首页](docs/screenshots/home.png) | ![集合索引](docs/screenshots/collections.png) | ![搜索弹层](docs/screenshots/search.png) |
-| :---: | :---: | :---: |
-| 首页 | 集合索引 | 搜索弹层 |
+| :--------------------------------: | :-------------------------------------------: | :--------------------------------------: |
+|                首页                |                   集合索引                    |                 搜索弹层                 |
 
 **选购**：商品列表 · 商品详情 · 购物车
 
 | ![商品列表](docs/screenshots/plp.png) | ![商品详情](docs/screenshots/pdp.png) | ![购物车空态](docs/screenshots/cart.png) |
-| :---: | :---: | :---: |
-| 商品列表（PLP） | 商品详情（PDP） | 购物车空态 |
+| :-----------------------------------: | :-----------------------------------: | :--------------------------------------: |
+|            商品列表（PLP）            |            商品详情（PDP）            |                购物车空态                |
 
 > 截图与 CI 视觉回归基线同源同风格；基线的采集与更新流程见 [docs/testing.md](docs/testing.md)。后台界面截图见 [docs/admin-guide.md](docs/admin-guide.md)（九张统一 1440×900 规格）。
 
@@ -69,32 +71,32 @@
 
 ## 📚 文档导航
 
-| 想做什么 | 看哪份 |
-| --- | --- |
-| 了解架构与数据模型（组件图 / ER 图 / 认证机制） | [docs/architecture.md](docs/architecture.md) |
-| 参与开发（目录职责 / 数据库工作流 / 常见任务配方） | [docs/development.md](docs/development.md) |
-| 跑测试 / 更新视觉回归基线 | [docs/testing.md](docs/testing.md) |
-| 部署生产（必填变量表 / 备份演练 / Nginx） | [docs/deployment.md](docs/deployment.md) |
-| 使用管理后台（26 个页面图文手册） | [docs/admin-guide.md](docs/admin-guide.md) |
-| 接入 Stripe 真实收款 | [docs/payment-channels.md](docs/payment-channels.md) |
+| 想做什么                                           | 看哪份                                               |
+| -------------------------------------------------- | ---------------------------------------------------- |
+| 了解架构与数据模型（组件图 / ER 图 / 认证机制）    | [docs/architecture.md](docs/architecture.md)         |
+| 参与开发（目录职责 / 数据库工作流 / 常见任务配方） | [docs/development.md](docs/development.md)           |
+| 跑测试 / 更新视觉回归基线                          | [docs/testing.md](docs/testing.md)                   |
+| 部署生产（必填变量表 / 备份演练 / Nginx）          | [docs/deployment.md](docs/deployment.md)             |
+| 使用管理后台（26 个页面图文手册）                  | [docs/admin-guide.md](docs/admin-guide.md)           |
+| 接入 Stripe 真实收款                               | [docs/payment-channels.md](docs/payment-channels.md) |
 
 ---
 
 ## 🧰 技术栈
 
-| 层 | 选型 |
-| --- | --- |
-| 框架 | Next.js 16（App Router，Turbopack）+ React 19 + TypeScript（严格模式） |
-| 样式 | Tailwind CSS + shadcn/ui（Radix UI） |
-| 数据库 | PostgreSQL 16 + Prisma ORM（版本化迁移历史） |
-| 缓存/限流 | Redis（ioredis，可通过环境变量关闭，自动降级内存实现） |
-| 支付 | Stripe Checkout + Webhook；模拟支付仅本地演示 |
-| 邮件 | Resend / Nodemailer SMTP / 控制台（未配置时打印日志并落盘 `.mail-out/`），模板 react-email |
-| 文件存储 | S3 兼容（AWS S3 / Cloudflare R2 / MinIO，预签名上传）；本地磁盘仅开发/演示 |
-| 验证 | Zod（请求与表单） |
-| 测试 | Vitest（单元 + 集成）+ Playwright（E2E + 视觉回归） |
-| 部署 | Docker 多阶段构建 + docker-compose + Nginx + GitHub Actions CI |
-| 日志/监控 | pino 结构化日志 + 请求 ID 追踪；Sentry 可选 |
+| 层        | 选型                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------ |
+| 框架      | Next.js 16（App Router，Turbopack）+ React 19 + TypeScript（严格模式）                     |
+| 样式      | Tailwind CSS + shadcn/ui（Radix UI）                                                       |
+| 数据库    | PostgreSQL 16 + Prisma ORM（版本化迁移历史）                                               |
+| 缓存/限流 | Redis（ioredis，可通过环境变量关闭，自动降级内存实现）                                     |
+| 支付      | Stripe Checkout + Webhook；模拟支付仅本地演示                                              |
+| 邮件      | Resend / Nodemailer SMTP / 控制台（未配置时打印日志并落盘 `.mail-out/`），模板 react-email |
+| 文件存储  | S3 兼容（AWS S3 / Cloudflare R2 / MinIO，预签名上传）；本地磁盘仅开发/演示                 |
+| 验证      | Zod（请求与表单）                                                                          |
+| 测试      | Vitest（单元 + 集成）+ Playwright（E2E + 视觉回归）                                        |
+| 部署      | Docker 多阶段构建 + docker-compose + Nginx + GitHub Actions CI                             |
+| 日志/监控 | pino 结构化日志 + 请求 ID 追踪；Sentry 可选                                                |
 
 ---
 
@@ -151,10 +153,10 @@ docker compose up -d --build
 首次启动会自动：创建 Postgres/Redis/RustFS 容器 → 等待数据库就绪 → 执行 Prisma 迁移 → （本地演示）写入种子数据 → 启动应用。
 生产容器默认**不执行种子**（`SEED_ON_START=false`），运营数据不会被重置。
 
-| 服务                       | 地址                                             |
-| -------------------------- | ------------------------------------------------ |
-| 商城前台                   | http://localhost:3000                            |
-| 管理后台                   | http://localhost:3000/admin                      |
+| 服务                        | 地址                                             |
+| --------------------------- | ------------------------------------------------ |
+| 商城前台                    | http://localhost:3000                            |
+| 管理后台                    | http://localhost:3000/admin                      |
 | RustFS 控制台（仅本地演示） | http://localhost:9001（minioadmin / minioadmin） |
 
 **种子账号**（密码均为对应 `@123456` 形式）：

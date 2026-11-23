@@ -78,6 +78,15 @@
 
 ---
 
+## 〇之四、2026-11-23 商业化整改说明
+
+- 依赖升级 Next 16.4.6 / Zod 4.6.7，生产与全量 audit 0 漏洞；Node 最低 20.18.1。
+- 默认注册仍即用但 emailVerified=false，真实验证才写 emailVerifiedAt；严格注册改一次性不透明 token，口令哈希不落 URL。
+- 生产 Stripe 支持 env 或后台 DB 渠道；mock 的最后回落也有生产门禁；邮件禁止 console/缺凭据假就绪。
+- 上传 complete 必须 owner + pending ticket，网络错误不删对象；迟到支付持久化 PaymentIntent，CANCELLED 保持幂等终态。
+- COD 必须管理员确认线下退款完成后才记 REFUNDED；Cookie 只有 accept-all 才写/消费 dist_ref，自然流量归属保留。
+- 密码审批 CAS、同源 next、预售导出共享过滤、视觉滚动竞态与横幅/水合断言已补回归。
+
 ## 一、必须配置的环境变量（缺一项就不该上线）
 
 | 变量                                                                                                      | 示例                                                       | 用途                                                 |
@@ -87,12 +96,12 @@
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`                                                                | `openssl rand -base64 48`                                  | JWT 双密钥，**生产必须独立随机（<32 位将拒绝启动）** |
 | `PAYMENT_CHANNEL_ENC_KEY`                                                                                 | `openssl rand -base64 48`                                  | 渠道密钥加密主密钥；生产必填                         |
 | `SITE_URL` / `SITE_NAME` / `MAIL_FROM`                                                                    | `https://shop.example.com` / 品牌 / 发件地址               | 绝对链接、发票/SEO 与真实邮件投递                    |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                                                             | `sk_live_...` / `whsec_...`                                | 真实收款；生产 mock 会在启动/preflight 被拒绝        |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                                                             | `sk_live_...` / `whsec_...`                                | env 或后台 DB Stripe 二选一；生产 mock 默认被拒绝    |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_PUBLIC_URL` | Cloudflare R2 / OSS / AWS                                  | 六项必须齐全；缺任一项生产拒绝启动，不降级 local     |
 | `RESEND_API_KEY` 或 `SMTP_*`                                                                              | -                                                          | **找回密码依赖真实邮件；生产禁止 console**           |
 | `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE`                                                    | Sentry 项目 DSN / `production` / git SHA                   | 5xx 告警与发布定位                                   |
 | `TZ` / `APP_TIMEZONE`                                                                                     | `UTC`                                                      | 容器时区与显式 IANA 时区；两者须一致                 |
-| `DISTRIBUTION_ENABLED`                                                                                    | `true` / `false`                                           | 分销模块总开关；`false` = API 全 404、入口隐藏       |
+| `DISTRIBUTION_ENABLED`                                                                                    | `true` / `false`                                           | 生产 Compose 默认 false，合规签署后显式 true         |
 
 开发环境可以有降级兜底，**生产没有 local 存储/console 邮件/mock 支付兜底**。逐项打勾再上线。
 
@@ -114,7 +123,7 @@ npm run admin:create -- admin@yourdomain.com 'StrongPass!2026'   # 生产首个�
 - 每季度在**空临时库**运行 `scripts/restore-db.sh` 恢复演练，记录 RPO/RTO；禁止以生产库做首次恢复
 - `AuditLog` 写得比较频（每小时千行级），scheduler 默认保留 3 年（1095 天）后清理；更严格合规市场按当地法务上调窗口或改为归档导出，归档与备份策略必须一并演练
 - 慢查询：开启 `log_min_duration_statement = 500ms` 观察一周
-- [ ] `/api/healthz`（livez）返回 200 且不依赖 DB；`/healthz`（readyz）真实查询 DB，故障时返回 503
+- [ ] `/api/healthz`（livez）返回 200 且不依赖 DB；`/healthz`（readyz）同时检查 DB、真实 Stripe（env/DB）与运行时邮件，任一不可用返回 503
 
 ### 三之二、优惠券上线检查项（2026-09-18 新增体系）
 

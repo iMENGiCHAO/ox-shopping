@@ -5,13 +5,13 @@
 
 ## 1. 生产与演示的区别
 
-| 维度 | 演示（`docker-compose.local.yml`） | 生产（仅 `docker-compose.yml`） |
-| --- | --- | --- |
-| 密钥 | 弱密钥 + `REQUIRE_STRONG_SECRETS=false` | **强密钥缺失时拒绝启动** |
-| 支付 | `PAYMENT_MODE=mock` | Stripe（漏配启动守卫会拦） |
-| 对象存储 | RustFS 容器 | AWS S3 / Cloudflare R2 |
-| 种子 | 自动种子 + 演示账号 | 不自动种子；用 `npm run admin:create` 建管理员 |
-| 邮件 | `console`（只打印） | Resend / SMTP |
+| 维度     | 演示（`docker-compose.local.yml`）      | 生产（仅 `docker-compose.yml`）                |
+| -------- | --------------------------------------- | ---------------------------------------------- |
+| 密钥     | 弱密钥 + `REQUIRE_STRONG_SECRETS=false` | **强密钥缺失时拒绝启动**                       |
+| 支付     | `PAYMENT_MODE=mock`                     | Stripe（漏配启动守卫会拦）                     |
+| 对象存储 | RustFS 容器                             | AWS S3 / Cloudflare R2                         |
+| 种子     | 自动种子 + 演示账号                     | 不自动种子；用 `npm run admin:create` 建管理员 |
+| 邮件     | `console`（只打印）                     | Resend / SMTP                                  |
 
 ## 2. 部署步骤
 
@@ -30,17 +30,17 @@ cp .env.example .env   # 不存在则参照 README §环境变量参考逐项创
 
 `.env` 必填项（生产）：
 
-| 变量 | 要求 |
-| --- | --- |
-| `POSTGRES_PASSWORD` | 强口令（compose 强制插值，漏配直接拒启） |
-| `REDIS_PASSWORD` | 强口令 |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | ≥32 位随机（`openssl rand -base64 48`） |
-| `PAYMENT_CHANNEL_ENC_KEY` | ≥32 位随机（`openssl rand -base64 32`） |
-| `SITE_URL` | `https://你的域名` |
-| `SITE_NAME` | 品牌名 |
-| `MAIL_PROVIDER` + 对应密钥 | `resend`（推荐）或 `smtp` |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe 接入见 [payment-channels.md](payment-channels.md) |
-| S3 系列（用 `STORAGE_DRIVER=s3` 时） | `S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/…` |
+| 变量                                          | 要求                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------ |
+| `POSTGRES_PASSWORD`                           | 强口令（compose 强制插值，漏配直接拒启）                                       |
+| `REDIS_PASSWORD`                              | 强口令                                                                         |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`    | ≥32 位随机（`openssl rand -base64 48`）                                        |
+| `PAYMENT_CHANNEL_ENC_KEY`                     | ≥32 位随机（`openssl rand -base64 32`）                                        |
+| `SITE_URL`                                    | `https://你的域名`                                                             |
+| `SITE_NAME`                                   | 品牌名                                                                         |
+| `MAIL_PROVIDER` + 对应密钥                    | `resend`（推荐）或 `smtp`                                                      |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | env 或后台 DB Stripe 二选一，接入见 [payment-channels.md](payment-channels.md) |
+| S3 系列（用 `STORAGE_DRIVER=s3` 时）          | `S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY_ID/…`                                     |
 
 ### 2.3 启动
 
@@ -56,7 +56,11 @@ curl -f http://localhost:3000/healthz    # readyz：真连数据库，200 才算
 curl -f http://localhost:3000/api/healthz  # liveness：纯进程存活
 ```
 
-> **两个健康探针的区别**：`/healthz` 会真的执行 `SELECT 1`（数据库挂了返回 503），给 Nginx/编排做摘流用；`/api/healthz` 只表示进程活着。监控告警请盯前者。
+> **两个健康探针的区别**：`/healthz` 同时检查 DB、真实 Stripe（env/DB）与运行时邮件，任一不可用返回 503；`/api/healthz` 只表示进程活着。监控告警请盯前者。
+>
+> **后台 Stripe 启动方式**：`PAYMENT_MODE=auto` 且 env 未配置 Stripe 时允许应用启动，方便进入「支付渠道」填写 DB 配置；此时 `/healthz` 会一直 503，直到 Stripe 渠道 enabled/configured/ready。普通 Compose 只会标记 unhealthy，仍可登录后台配置；autoheal/Swarm/Kubernetes 会反复重启未就绪容器，这类环境必须先写 env Stripe，不能依赖后台补配。
+>
+> 生产首次启动必须有真实邮件通道（Resend 或 SMTP），后台邮件配置只能在启动后覆盖，不能拿 console 做 bootstrap。
 
 ### 2.5 建管理员
 
@@ -116,7 +120,7 @@ curl -f http://localhost:3000/healthz
 上线前逐项打勾（完整版见 [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md)）：
 
 - [ ] 强密钥三件套（JWT ×2 + 渠道加密）全部 ≥32 位且与演示值不同
-- [ ] `PAYMENT_MODE` 非 `mock`；Stripe webhook 在 Dashboard 配好并验签
+- [ ] env 或后台 DB Stripe 已就绪且 webhook 验签；`PAYMENT_MODE=mock` 未获明确演示豁免时禁止启动/下单
 - [ ] `SITE_URL` 为正式 https 域名（影响回调和邮件链接）
 - [ ] 邮件通道真实可用（先发测试信）
 - [ ] `/healthz` 接入监控告警
@@ -126,9 +130,9 @@ curl -f http://localhost:3000/healthz
 
 ## 7. 常见问题
 
-| 症状 | 处置 |
-| --- | --- |
-| 启动即退出，日志喊密钥强度 | 正常护栏——给强密钥，别关护栏 |
+| 症状                                 | 处置                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| 启动即退出，日志喊密钥强度           | 正常护栏——给强密钥，别关护栏                                               |
 | `pull access denied for minio/minio` | MinIO 已从 Docker Hub 撤镜像；生产用 AWS S3/R2，演示用仓库自带 RustFS 方案 |
-| 502（Nginx 后） | 应用没就绪或挂了：`docker compose logs -f app` 看 entrypoint 是否迁移失败 |
-| Webhook 一直 400 | Stripe 签名密钥与 `STRIPE_WEBHOOK_SECRET` 不一致 |
+| 502（Nginx 后）                      | 应用没就绪或挂了：`docker compose logs -f app` 看 entrypoint 是否迁移失败  |
+| Webhook 一直 400                     | Stripe 签名密钥与 `STRIPE_WEBHOOK_SECRET` 不一致                           |
