@@ -2087,8 +2087,24 @@ export async function processRefundOutboxItem(refundId: string): Promise<RefundE
   let state: RefundExecutionResult["state"] = "SUCCEEDED";
 
   try {
-    if (providerKey === "mock" || providerKey === "cod") {
-      gatewayRefundId = providerKey === "mock" ? `mock_${refund.idempotencyKey}` : null;
+    if (providerKey === "mock") {
+      gatewayRefundId = `mock_${refund.idempotencyKey}`;
+    } else if (providerKey === "cod") {
+      // COD 没有线上网关可证明资金动作。未经管理员确认现金已实际退回，
+      // 绝不能直接形成 REFUNDED 台账或冲正分销。
+      if (!refund.offlineConfirmedAt || !refund.offlineConfirmedById) {
+        await prisma.refundOutbox.update({
+          where: { refundId },
+          data: {
+            status: "PENDING",
+            claimedAt: null,
+            nextAttemptAt: new Date(Date.now() + 5 * 60_000),
+            lastError: "Waiting for offline refund confirmation",
+          },
+        });
+        return { state: "PENDING", refundId, gatewayRefundId: null };
+      }
+      gatewayRefundId = `offline_${refund.id}`;
     } else if (providerKey === "stripe" && order.paymentId) {
       const stripeChannel = await getChannelRuntimeByCode("stripe");
       const keys =

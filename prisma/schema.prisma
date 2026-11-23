@@ -139,6 +139,7 @@ model User {
   orders                       Order[]                   @relation("UserOrders")
   assignedOrders               Order[]                   @relation("OrderAssignee")
   refunds                      Refund[]
+  offlineRefundConfirmations   Refund[]                  @relation("OfflineRefundConfirmer")
   uploadTickets                UploadTicket[]
   couponRedemptions            CouponRedemption[]
   auditLogs                    AuditLog[]
@@ -599,24 +600,29 @@ model OrderItem {
 // ============ 退款 ============
 
 model Refund {
-  id              String       @id @default(cuid())
-  orderId         String
+  id                      String       @id @default(cuid())
+  orderId                 String
   /// 申请退款的用户；游客订单（Order.userId 为空）时为 null
-  userId          String?
-  reason          String
-  amount          Decimal      @db.Decimal(10, 2)
-  status          RefundStatus @default(REQUESTED)
-  adminNote       String?
+  userId                  String?
+  reason                  String
+  amount                  Decimal      @db.Decimal(10, 2)
+  status                  RefundStatus @default(REQUESTED)
+  adminNote               String?
+  /// COD 线下实际退款确认：只有管理员确认现金已退回后才允许 outbox 完成。
+  offlineConfirmedAt      DateTime?
+  offlineConfirmedById    String?
+  offlineConfirmationNote String?      @db.Text
+  offlineConfirmedBy      User?        @relation("OfflineRefundConfirmer", fields: [offlineConfirmedById], references: [id], onDelete: SetNull)
   // 支付网关退款单号（Stripe refund.id；mock 为空）
-  gatewayRefundId String?      @unique
+  gatewayRefundId         String?      @unique
   /// 同一退款在所有重试中共用的渠道幂等键；DB 唯一约束防止重复建 outbox。
-  idempotencyKey  String       @unique
-  attempts        Int          @default(0)
-  lastError       String?      @db.Text
-  nextRetryAt     DateTime?
-  processedAt     DateTime?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  idempotencyKey          String       @unique
+  attempts                Int          @default(0)
+  lastError               String?      @db.Text
+  nextRetryAt             DateTime?
+  processedAt             DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
 
   order  Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   user   User?         @relation(fields: [userId], references: [id])
@@ -625,6 +631,7 @@ model Refund {
   @@index([orderId])
   @@index([status, createdAt])
   @@index([userId])
+  @@index([offlineConfirmedById])
   @@map("refunds")
 }
 
