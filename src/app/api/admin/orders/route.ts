@@ -1,23 +1,11 @@
 import { apiHandler, jsonPaginated, searchParam } from "@/lib/api";
-import { badRequest } from "@/lib/errors";
 import { requireStaff } from "@/lib/auth/session";
 import { serializeOrder } from "@/server/serializers";
 import { prisma } from "@/lib/prisma";
 import { parsePagination } from "@/lib/utils";
-import type { OrderStatus } from "@prisma/client";
-import { Prisma } from "@prisma/client";
+import { buildAdminOrderWhere } from "@/server/services/admin-order-filter";
 
 export const runtime = "nodejs";
-
-const ORDER_STATUSES: OrderStatus[] = [
-  "PENDING_PAYMENT",
-  "PAID",
-  "PROCESSING",
-  "SHIPPED",
-  "DELIVERED",
-  "CANCELLED",
-  "REFUNDED",
-];
 
 /** GET /api/admin/orders */
 export const GET = apiHandler(async (req) => {
@@ -29,33 +17,7 @@ export const GET = apiHandler(async (req) => {
   const to = searchParam(sp, "to");
   const { page, pageSize, skip, take } = parsePagination(sp);
 
-  const where: Prisma.OrderWhereInput = {};
-  if (status && (ORDER_STATUSES as string[]).includes(status)) {
-    where.status = status as OrderStatus;
-  }
-  if (searchParam(sp, "presale") === "true") {
-    where.items = { some: { product: { isPresale: true } } };
-  }
-  if (q) {
-    where.OR = [
-      { orderNumber: { contains: q, mode: "insensitive" } },
-      { addressSnapshot: { path: ["recipientName"], string_contains: q } },
-    ];
-  }
-  if (from || to) {
-    const fromDate = from ? new Date(from) : undefined;
-    const toDate = to ? new Date(to) : undefined;
-    if (
-      (fromDate && Number.isNaN(fromDate.getTime())) ||
-      (toDate && Number.isNaN(toDate.getTime()))
-    ) {
-      throw badRequest("日期格式不正确");
-    }
-    const createdAt: Prisma.DateTimeFilter = {};
-    if (fromDate) createdAt.gte = fromDate;
-    if (toDate) createdAt.lte = toDate;
-    where.createdAt = createdAt;
-  }
+  const where = buildAdminOrderWhere({ status, q, from, to, presale: searchParam(sp, "presale") });
 
   const [rows, total] = await Promise.all([
     prisma.order.findMany({

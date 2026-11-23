@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { LoginForm } from "@/components/shop/login-form";
 import { getT, getLang } from "@/lib/shop-i18n-server";
 import { getSiteSettings, pickLang } from "@/server/services/settings.service";
-import { brandFallback } from "@/lib/env";
+import { brandFallback, env } from "@/lib/env";
+import { safeInternalNext } from "@/lib/safe-redirect";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -25,8 +26,8 @@ interface LoginPageProps {
 export default async function LoginPage(props: LoginPageProps) {
   const searchParams = await props.searchParams;
   const rawNext = typeof searchParams.next === "string" ? searchParams.next : "";
-  // 仅允许站内相对路径(以单个 / 开头，且非 // 协议相对)
-  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  // 字符串前缀检查不足以阻止 /\evil.example 这类浏览器标准化后的站外跳转。
+  const next = safeInternalNext(rawNext, env.SITE_URL);
 
   // 邮箱预填：注册页发现「该邮箱已注册」时把顾客送到这里并带上邮箱，省一次手输。
   // 只接受看起来像邮箱的短字符串，避免把任意 query 灌进输入框。

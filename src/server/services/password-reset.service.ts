@@ -247,22 +247,26 @@ export async function approvePasswordResetRequest(input: {
   const passwordHash = await hashPassword(tempPassword);
   const now = new Date();
 
-  // 账号更新与申请状态必须同事务：只改一半会出现「申请还挂着但密码已换」
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: request.userId },
-      data: { passwordHash, mustChangePassword: true, passwordChangedAt: now },
-    }),
-    prisma.passwordResetRequest.update({
-      where: { id: request.id },
+  // PENDING 条件认领 + 密码更新必须在同一事务：两个管理员同时批准时，
+  // 只有 CAS 获胜者能改密码、吊销会话和发临时密码。
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.passwordResetRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
       data: {
         status: "APPROVED",
         handledById: input.actorId,
         handledAt: now,
         rejectReason: null,
       },
-    }),
-  ]);
+    });
+    if (claimed.count !== 1) {
+      throw conflict("This password reset request has already been handled");
+    }
+    await tx.user.update({
+      where: { id: request.userId },
+      data: { passwordHash, mustChangePassword: true, passwordChangedAt: now },
+    });
+  });
 
   // 临时密码生效那一刻，该用户所有旧会话必须作废（设备丢失场景的根本要求）
   await revokeAllUserTokens(request.userId);

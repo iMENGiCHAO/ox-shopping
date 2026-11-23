@@ -1,5 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { CookieJar, callApi, getData, login, registerAndLogin, testClientKey } from "../helpers/api";
+import {
+  CookieJar,
+  callApi,
+  getData,
+  login,
+  registerAndLogin,
+  testClientKey,
+} from "../helpers/api";
 import { prisma } from "@/lib/prisma";
 import { resetRateLimit } from "@/lib/rate-limit";
 import { passwordSchema } from "@/lib/auth/password";
@@ -48,7 +55,8 @@ async function registerUser(email: string): Promise<{ id: string; email: string 
 
 async function adminLogin(): Promise<CookieJar> {
   // 多用例共用同一管理员账号，单邮箱 5 次/分钟的限流会跨用例累积 → 每用例独立计数
-  for (const ip of ["unknown", "127.0.0.1", testClientKey()]) await resetRateLimit(`login:${ip}:${ADMIN_EMAIL}`);
+  for (const ip of ["unknown", "127.0.0.1", testClientKey()])
+    await resetRateLimit(`login:${ip}:${ADMIN_EMAIL}`);
   const { jar } = await login(ADMIN_EMAIL, ADMIN_PASSWORD);
   return jar;
 }
@@ -356,5 +364,23 @@ describe("找回密码审批闭环", () => {
     } finally {
       await prisma.passwordResetRequest.delete({ where: { id: selfRow.id } });
     }
+  });
+
+  it("并发批准同一申请只有一个成功（CAS 认领）", async () => {
+    const email = uniqueEmail();
+    const user = await registerUser(email);
+    await resetRateLimit(`forgot-email:${email}`);
+    await submitRequest(email);
+    const row = await latestRequest(user.id);
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN_EMAIL } });
+    const { approvePasswordResetRequest } =
+      await import("@/server/services/password-reset.service");
+    const results = await Promise.allSettled([
+      approvePasswordResetRequest({ id: row.id, actorId: admin.id }),
+      approvePasswordResetRequest({ id: row.id, actorId: admin.id }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect((await latestRequest(user.id)).status).toBe("APPROVED");
   });
 });

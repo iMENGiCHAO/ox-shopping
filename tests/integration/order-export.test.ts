@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { callApi, login } from "../helpers/api";
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
+import { resetRateLimit } from "@/lib/rate-limit";
+
+function cookiesOf(jar: { get: (name: string) => string | undefined }) {
+  const out: Record<string, string> = {};
+  for (const name of [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE]) {
+    const value = jar.get(name);
+    if (value) out[name] = value;
+  }
+  return out;
+}
+
+describe("admin order export filters", () => {
+  it("exports only presale orders when presale=true", async () => {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
+    const products = await prisma.product.findMany({ where: { status: "ACTIVE" }, take: 2 });
+    const preProduct = products[0]!;
+    const normalProduct = products[1]!;
+    await prisma.product.update({ where: { id: preProduct.id }, data: { isPresale: true } });
+    await prisma.product.update({ where: { id: normalProduct.id }, data: { isPresale: false } });
+    const makeOrder = (orderNumber: string, productId: string, productName: string, sku: string) =>
+      prisma.order.create({
+        data: {
+          orderNumber,
+          userId: user.id,
+          contactEmail: user.email,
+          status: "PAID",
+          subtotal: 10,
+          shippingFee: 0,
+          tax: 0,
+          discount: 0,
+          total: 10,
+          currency: "USD",
+          exchangeRate: 1,
+          addressSnapshot: { recipientName: "Export Test" },
+          items: {
+            create: [{ productId, productName, sku, price: 10, quantity: 1, subtotal: 10 }],
+          },
+        },
+      });
+    const pre = await makeOrder("EXPORT-PRE-ORDER", preProduct.id, preProduct.name, preProduct.sku);
+    const normal = await makeOrder(
+      "EXPORT-NORMAL-ORDER",
+      normalProduct.id,
+      normalProduct.name,
+      normalProduct.sku,
+    );
+
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@example.com" } });
+    await resetRateLimit(`admin-export:${admin.id}`);
+    const { jar } = await login("admin@example.com", "Admin@123456");
+    const { GET } = await import("@/app/api/admin/orders/export/route");
+    const response = await callApi(GET, {
+      cookies: cookiesOf(jar),
+      headers: { "x-test-url": "/?presale=true" },
+    });
+    expect(response.status).toBe(200);
+    const csv = await response.text();
+    expect(csv).toContain(pre.orderNumber);
+    expect(csv).not.toContain(normal.orderNumber);
+
+    await prisma.order.deleteMany({ where: { id: { in: [pre.id, normal.id] } } });
+    await prisma.product.update({ where: { id: preProduct.id }, data: { isPresale: false } });
+  });
+});
