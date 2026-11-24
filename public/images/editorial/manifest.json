@@ -1,0 +1,154 @@
+[
+  {
+    "id": "cotton-tees",
+    "usage": "hero",
+    "author": "tian dayong",
+    "sourceUrl": "https://unsplash.com/photos/two-t-shirts-black-and-light-green-with-cotton-stems-Uo7pif9YBxA",
+    "licenseUrl": "https://unsplash.com/license",
+    "sha256": "74c21acbde4f569d469837b3483962673aeb8e6169b790acb80099ad8c6aa96f",
+    "files": [
+      {
+        "path": "images/editorial/cotton-tees-640.avif",
+        "format": "avif",
+        "width": 640,
+        "height": 336,
+        "bytes": 3451
+      },
+      {
+        "path": "images/editorial/cotton-tees-640.webp",
+        "format": "webp",
+        "width": 640,
+        "height": 336,
+        "bytes": 3838
+      },
+      {
+        "path": "images/editorial/cotton-tees-1200.avif",
+        "format": "avif",
+        "width": 1200,
+        "height": 630,
+        "bytes": 7608
+      },
+      {
+        "path": "images/editorial/cotton-tees-1200.webp",
+        "format": "webp",
+        "width": 1200,
+        "height": 630,
+        "bytes": 9162
+      }
+    ]
+  },
+  {
+    "id": "apparel-rack",
+    "usage": "hero",
+    "author": "Jonathan Cooper",
+    "sourceUrl": "https://unsplash.com/photos/a-t-shirt-hanging-on-a-rack-in-a-skateboard-shop-y9anH_OhSBY",
+    "licenseUrl": "https://unsplash.com/license",
+    "sha256": "3c73c05109a023b138addee749aad5e9861b41cd1e874391d9889d7eea8fdf2a",
+    "files": [
+      {
+        "path": "images/editorial/apparel-rack-640.avif",
+        "format": "avif",
+        "width": 640,
+        "height": 336,
+        "bytes": 14686
+      },
+      {
+        "path": "images/editorial/apparel-rack-640.webp",
+        "format": "webp",
+        "width": 640,
+        "height": 336,
+        "bytes": 22612
+      },
+      {
+        "path": "images/editorial/apparel-rack-1200.avif",
+        "format": "avif",
+        "width": 1200,
+        "height": 630,
+        "bytes": 35801
+      },
+      {
+        "path": "images/editorial/apparel-rack-1200.webp",
+        "format": "webp",
+        "width": 1200,
+        "height": 630,
+        "bytes": 52834
+      }
+    ]
+  },
+  {
+    "id": "ceramic-mug",
+    "usage": "collection",
+    "author": "Sylwia Bartyzel",
+    "sourceUrl": "https://unsplash.com/photos/white-and-black-ceramic-mug-with-coffee-GBysETtVUIw",
+    "licenseUrl": "https://unsplash.com/license",
+    "sha256": "fc8d6f8ffef13dfa4e5ef12ca16275a618494f452bf16af68c9945b804fc0f66",
+    "files": [
+      {
+        "path": "images/editorial/ceramic-mug-640.avif",
+        "format": "avif",
+        "width": 640,
+        "height": 336,
+        "bytes": 2711
+      },
+      {
+        "path": "images/editorial/ceramic-mug-640.webp",
+        "format": "webp",
+        "width": 640,
+        "height": 336,
+        "bytes": 3582
+      },
+      {
+        "path": "images/editorial/ceramic-mug-1200.avif",
+        "format": "avif",
+        "width": 1200,
+        "height": 630,
+        "bytes": 6647
+      },
+      {
+        "path": "images/editorial/ceramic-mug-1200.webp",
+        "format": "webp",
+        "width": 1200,
+        "height": 630,
+        "bytes": 10560
+      }
+    ]
+  },
+  {
+    "id": "crochet-beanie",
+    "usage": "collection",
+    "author": "Shelter",
+    "sourceUrl": "https://unsplash.com/photos/Q4FjRTrUzuw",
+    "licenseUrl": "https://unsplash.com/license",
+    "sha256": "0c6d69e6dfa9a3a6383e8c869fd025d2e543a02d23e8ca7bf5cea998ae9c95ef",
+    "files": [
+      {
+        "path": "images/editorial/crochet-beanie-640.avif",
+        "format": "avif",
+        "width": 640,
+        "height": 336,
+        "bytes": 19119
+      },
+      {
+        "path": "images/editorial/crochet-beanie-640.webp",
+        "format": "webp",
+        "width": 640,
+        "height": 336,
+        "bytes": 31822
+      },
+      {
+        "path": "images/editorial/crochet-beanie-1200.avif",
+        "format": "avif",
+        "width": 1200,
+        "height": 630,
+        "bytes": 53896
+      },
+      {
+        "path": "images/editorial/crochet-beanie-1200.webp",
+        "format": "webp",
+        "width": 1200,
+        "height": 630,
+        "bytes": 91608
+      }
+    ]
+  }
+]
