@@ -1,0 +1,128 @@
+import Image from "next/image";
+import Link from "next/link";
+import { ProductCard } from "@/components/shop/product-card";
+import { ProductGrid } from "@/components/shop/product-grid";
+import { toCardData } from "@/components/shop/types";
+import { pickName } from "@/lib/shop-i18n";
+import { getLang, getT } from "@/lib/shop-i18n-server";
+
+interface HomeCategory {
+  slug: string;
+  name: string;
+  nameEn?: string | null;
+  image: string;
+}
+
+interface HomeProduct {
+  id: string;
+  slug: string;
+  name: string;
+  nameEn?: string | null;
+  createdAt: Date;
+  images: unknown;
+  attributes?: unknown;
+  description?: string | null;
+  price: unknown;
+  compareAtPrice?: unknown;
+  stock: number;
+  status: string;
+  isPresale: boolean;
+  isNew: boolean;
+  isHot: boolean;
+  soldCount: number;
+  specStock?: unknown;
+  variants?: unknown;
+}
+
+export async function EditorialHome({
+  featured,
+  collections,
+  heroImage,
+}: {
+  featured: HomeProduct[];
+  collections: HomeCategory[];
+  heroImage: string;
+}) {
+  const [t, lang] = await Promise.all([getT(), getLang()]);
+  return (
+    <div className="editorial-home" data-editorial-home>
+      <section className="editorial-hero" aria-labelledby="editorial-hero-title">
+        <div className="editorial-hero-media">
+          <Image
+            src={heroImage}
+            alt={t("Editorial collection of minimalist apparel")}
+            fill
+            priority
+            sizes="(max-width: 767px) 100vw, 58vw"
+          />
+        </div>
+        <div className="editorial-hero-copy">
+          <p className="editorial-eyebrow">{t("The Ox Edit")}</p>
+          <h1 id="editorial-hero-title" className="editorial-display">
+            {t("Considered essentials.")}
+            <span>{t("Quietly made for every day.")}</span>
+          </h1>
+          <p className="editorial-hero-intro">{t("Minimal form. Useful details. A quieter way to choose well.")}</p>
+          <Link href="/collections/all" className="editorial-primary-link">
+            {t("Explore the collection")}
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      </section>
+
+      {collections.length > 0 ? (
+        <section className="editorial-collections" aria-label={t("Shop collection")} data-testid="editorial-collections">
+          {collections.map((category, index) => (
+            <Link key={category.slug} href={`/collections/${category.slug}`} className="editorial-collection-card">
+              <div className="editorial-collection-media">
+                <Image
+                  src={category.image}
+                  alt={`${pickName(category.name, category.nameEn ?? null, lang)} — ${t("Collection editorial image")}`}
+                  fill
+                  sizes="(max-width: 767px) 100vw, 50vw"
+                />
+              </div>
+              <div className="editorial-collection-caption">
+                <p className="editorial-eyebrow">0{index + 1} / {t("Shop collection")}</p>
+                <h2>{pickName(category.name, category.nameEn ?? null, lang)}</h2>
+                <span className="editorial-text-link">{t("Shop collection")} ↗</span>
+              </div>
+            </Link>
+          ))}
+        </section>
+      ) : null}
+
+      <section className="editorial-featured" aria-labelledby="editorial-featured-title">
+        <header className="editorial-section-header">
+          <div>
+            <p className="editorial-eyebrow">{t("The Ox Edit")}</p>
+            <h2 id="editorial-featured-title">{t("Featured products")}</h2>
+          </div>
+          <Link href="/collections/all" className="editorial-text-link">
+            {t("View all products")} ↗
+          </Link>
+        </header>
+        <ProductGrid variant="home">
+          {featured.map((product) => (
+            <ProductCard key={product.id} product={toCardData(product)} />
+          ))}
+        </ProductGrid>
+      </section>
+
+      <section className="editorial-principles" aria-label={t("Our principles")}>
+        <p className="editorial-eyebrow">{t("Our principles")}</p>
+        <div className="editorial-principles-grid">
+          <h2>{t("Less noise. Better essentials.")}</h2>
+          <div>
+            <h3>{t("Thoughtful materials")}</h3>
+            <p>{t("Chosen for daily use, not for show.")}</p>
+          </div>
+          <div>
+            <h3>{t("Quiet design")}</h3>
+            <p>{t("Useful forms, honest details and no unnecessary decoration.")}</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

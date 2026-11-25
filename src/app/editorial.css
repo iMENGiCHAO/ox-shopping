@@ -1,0 +1,179 @@
+[data-editorial] {
+  --editorial-canvas: #f7f6f2;
+  --editorial-paper: #ffffff;
+  --editorial-ink: #111111;
+  --editorial-soft: #6f6b64;
+  --editorial-line: #d8d4cc;
+  --editorial-accent: #8b5e34;
+  --editorial-serif: ui-serif, Georgia, "Times New Roman", "Songti SC", "SimSun", serif;
+}
+
+[data-editorial] .editorial-home {
+  background: var(--editorial-canvas);
+  color: var(--editorial-ink);
+}
+[data-editorial] .editorial-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(340px, 5fr);
+  min-height: 70vh;
+  border-bottom: 1px solid var(--editorial-line);
+}
+[data-editorial] .editorial-hero-media {
+  position: relative;
+  min-height: 70vh;
+  overflow: hidden;
+  background: #e8eceb;
+}
+[data-editorial] .editorial-hero-media img,
+[data-editorial] .editorial-collection-media img {
+  object-fit: cover;
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-editorial] .editorial-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(2.5rem, 5vw, 6rem);
+  background: var(--editorial-paper);
+}
+[data-editorial] .editorial-eyebrow {
+  margin: 0 0 1.5rem;
+  color: var(--editorial-accent);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+[data-editorial] .editorial-display {
+  max-width: 9ch;
+  margin: 0;
+  font-family: var(--editorial-serif);
+  font-size: clamp(3rem, 5.4vw, 5.8rem);
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 0.96;
+}
+[data-editorial] .editorial-display span {
+  display: block;
+  margin-top: 0.16em;
+  color: var(--editorial-soft);
+  font-size: 0.46em;
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+}
+[data-editorial] .editorial-hero-intro {
+  max-width: 32rem;
+  margin: 2rem 0 0;
+  color: var(--editorial-soft);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+[data-editorial] .editorial-primary-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  width: fit-content;
+  min-height: 48px;
+  margin-top: 2.5rem;
+  padding: 0.8rem 1.2rem;
+  background: var(--editorial-ink);
+  color: var(--editorial-paper);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  transition: opacity 200ms ease;
+}
+[data-editorial] .editorial-primary-link:hover { opacity: 0.82; }
+[data-editorial] .editorial-collections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 2.5vw, 2.5rem);
+  padding: clamp(3rem, 6vw, 7rem) clamp(1rem, 3.5vw, 4rem);
+}
+[data-editorial] .editorial-collection-card { display: block; }
+[data-editorial] .editorial-collection-media {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background: #ecebe7;
+}
+[data-editorial] .editorial-collection-card:hover .editorial-collection-media img { transform: scale(1.025); }
+[data-editorial] .editorial-collection-caption { padding-top: 1.25rem; }
+[data-editorial] .editorial-collection-caption .editorial-eyebrow { margin-bottom: 0.5rem; }
+[data-editorial] .editorial-collection-caption h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--editorial-serif);
+  font-size: clamp(1.65rem, 2.6vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+[data-editorial] .editorial-text-link {
+  color: var(--editorial-ink);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 0.3rem;
+}
+[data-editorial] .editorial-featured {
+  padding: clamp(3rem, 6vw, 7rem) clamp(1rem, 3.5vw, 4rem);
+  border-top: 1px solid var(--editorial-line);
+}
+[data-editorial] .editorial-section-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: clamp(2rem, 4vw, 4rem);
+}
+[data-editorial] .editorial-section-header .editorial-eyebrow { margin-bottom: 0.5rem; }
+[data-editorial] .editorial-section-header h2 {
+  margin: 0;
+  font-family: var(--editorial-serif);
+  font-size: clamp(2rem, 4vw, 4rem);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+[data-editorial] .editorial-principles {
+  padding: clamp(3rem, 6vw, 6rem) clamp(1rem, 3.5vw, 4rem);
+  border-top: 1px solid var(--editorial-line);
+}
+[data-editorial] .editorial-principles-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: clamp(2rem, 4vw, 4rem);
+}
+[data-editorial] .editorial-principles-grid h2 {
+  max-width: 12ch;
+  margin: 0;
+  font-family: var(--editorial-serif);
+  font-size: clamp(2.2rem, 4vw, 4rem);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+[data-editorial] .editorial-principles-grid h3 { margin: 0 0 0.75rem; font-size: 0.8rem; font-weight: 500; }
+[data-editorial] .editorial-principles-grid p { margin: 0; color: var(--editorial-soft); font-size: 0.85rem; line-height: 1.7; }
+[data-editorial] a:focus-visible, [data-editorial] button:focus-visible { outline: 2px solid var(--editorial-accent); outline-offset: 4px; }
+
+@media (max-width: 767px) {
+  [data-editorial] .editorial-hero { grid-template-columns: 1fr; min-height: 0; }
+  [data-editorial] .editorial-hero-media { min-height: 42vh; }
+  [data-editorial] .editorial-hero-copy { padding: 3rem 1.25rem 3.5rem; }
+  [data-editorial] .editorial-display { max-width: 10ch; font-size: clamp(2.8rem, 13vw, 4.5rem); }
+  [data-editorial] .editorial-hero-intro { margin-top: 1.5rem; font-size: 0.875rem; }
+  [data-editorial] .editorial-primary-link { width: 100%; margin-top: 2rem; }
+  [data-editorial] .editorial-collections { grid-template-columns: 1fr; padding: 3.5rem 1rem; gap: 2.5rem; }
+  [data-editorial] .editorial-featured { padding: 3.5rem 1rem; }
+  [data-editorial] .editorial-section-header { align-items: start; flex-direction: column; }
+  [data-editorial] .editorial-principles-grid { grid-template-columns: 1fr; gap: 2rem; }
+  [data-editorial] .editorial-principles-grid h2 { max-width: 10ch; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-editorial] *, [data-editorial] *::before, [data-editorial] *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
