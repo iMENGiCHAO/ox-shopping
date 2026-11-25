@@ -87,7 +87,7 @@ function LoginForm() {
           <Store className="h-6 w-6" strokeWidth={1.75} />
         </span>
         <div>
-          <h1 className="text-lg font-semibold tracking-tight">
+          <h1 className="text-xl font-semibold tracking-tight">
             {siteName ? `${siteName} · ${t("Admin")}` : t("Admin")}
           </h1>
           <p className="mt-1 text-[13px] text-muted-foreground">

@@ -21,7 +21,7 @@ export default function AdminError({
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center px-5 text-center">
       <div className="rounded-md border border-destructive/20 bg-destructive/[0.04] px-8 py-6">
-        <h1 className="text-base font-medium text-foreground">后台操作失败</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">后台操作失败</h1>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
           系统遇到了一个意外错误，可能是网络异常或后端服务暂时不可用。
           {error.digest && (
