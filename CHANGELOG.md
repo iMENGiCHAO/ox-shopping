@@ -17,7 +17,7 @@
 - **授权影像**：Unsplash 免费许可氛围图经 sharp 生成多尺寸 AVIF/WebP，逐张记录作者/许可/SHA-256 与尺寸（`8d1164b`，清单见 `docs/ASSET_LICENSES.md`）。
 - **PLP/PDP**：集合页新增真实商品数与分类说明、PLP/PDP 页面标题统一衬线排印（shop 作用域）；商品卡保持 SKU 实拍图，编辑图不冒充实物（`e760ae6`）。
 - **后台**：error/login 页标题回归统一层级；`.admin-theme` SaaS 体系与 Editorial 令牌完全隔离，静态守卫测试锁定（`0b35aae`）。
-- **验证**：typecheck/lint/qa:static 通过，单测 356/356、集成测试全绿、E2E 17 项全绿；视觉基线按 spec §10.3 有意更新（首页/PLP/搜索弹层）并记录差异原因；生产 standalone 视觉与水合验证见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
+- **验证**：typecheck/lint/qa:static 通过，单测 351/351、集成测试全绿、E2E 17 项全绿；独立 fresh-context 终审（0 Critical）后修复双 h1、集合影像旧裁定回退、平板断点；视觉基线按 spec §10.3 有意更新（首页/PLP/搜索弹层）并记录差异原因；生产 standalone 5 视口 20 组 0 溢出 0 水合错误，见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
 - **边界**：分支保持不合并、不推送；Stripe/SMTP/S3/Redis 等外部运营验收项不因 UI 结果视为完成。
 
 ## 2026-11-23 · 商业化安全与资金一致性整改
