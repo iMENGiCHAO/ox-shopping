@@ -92,6 +92,14 @@
   padding: clamp(3rem, 6vw, 7rem) clamp(1rem, 3.5vw, 4rem);
 }
 [data-editorial] .editorial-collection-card { display: block; }
+[data-editorial] .editorial-collection-empty {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background:
+    linear-gradient(135deg, var(--editorial-canvas), #edeae4 60%, #e5e1da);
+  border-bottom: 1px solid var(--editorial-line);
+}
 [data-editorial] .editorial-collection-media {
   position: relative;
   overflow: hidden;
@@ -181,13 +189,17 @@
   text-transform: uppercase;
 }
 
-@media (max-width: 767px) {
+/* 终审 Important-3：Hero 非对称 7/5 栅格在 768-1023px 会把媒体列压成
+   ~250px 细条，单列断点从 767px 提到 1023px；其余区块保持 767px。 */
+@media (max-width: 1023px) {
   [data-editorial] .editorial-hero { grid-template-columns: 1fr; min-height: 0; }
-  [data-editorial] .editorial-hero-media { min-height: 42vh; }
-  [data-editorial] .editorial-hero-copy { padding: 3rem 1.25rem 3.5rem; }
+  [data-editorial] .editorial-hero-media { min-height: 48vh; }
+  [data-editorial] .editorial-hero-copy { padding: 3rem 1.5rem 3.5rem; }
   [data-editorial] .editorial-display { max-width: 10ch; font-size: clamp(2.8rem, 13vw, 4.5rem); }
   [data-editorial] .editorial-hero-intro { margin-top: 1.5rem; font-size: 0.875rem; }
   [data-editorial] .editorial-primary-link { width: 100%; margin-top: 2rem; }
+}
+@media (max-width: 767px) {
   [data-editorial] .editorial-collections { grid-template-columns: 1fr; padding: 3.5rem 1rem; gap: 2.5rem; }
   [data-editorial] .editorial-featured { padding: 3.5rem 1rem; }
   [data-editorial] .editorial-section-header { align-items: start; flex-direction: column; }

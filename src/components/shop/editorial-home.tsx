@@ -10,7 +10,7 @@ interface HomeCategory {
   slug: string;
   name: string;
   nameEn?: string | null;
-  image: string;
+  image: string | null;
 }
 
 interface HomeProduct {
@@ -75,12 +75,17 @@ export async function EditorialHome({
           {collections.map((category, index) => (
             <Link key={category.slug} href={`/collections/${category.slug}`} className="editorial-collection-card">
               <div className="editorial-collection-media">
-                <Image
-                  src={category.image}
-                  alt={`${pickName(category.name, category.nameEn ?? null, lang)} — ${t("Collection editorial image")}`}
-                  fill
-                  sizes="(max-width: 767px) 100vw, 50vw"
-                />
+                {category.image ? (
+                  <Image
+                    src={category.image}
+                    alt={`${pickName(category.name, category.nameEn ?? null, lang)} — ${t("Collection editorial image")}`}
+                    fill
+                    sizes="(max-width: 767px) 100vw, 50vw"
+                  />
+                ) : (
+                  /* 分类缺图：中性编辑块（画布底+发丝线），绝不用固定氛围图冒充该分类。 */
+                  <span className="editorial-collection-empty" aria-hidden="true" />
+                )}
               </div>
               <div className="editorial-collection-caption">
                 <p className="editorial-eyebrow">0{index + 1} / {t("Shop collection")}</p>

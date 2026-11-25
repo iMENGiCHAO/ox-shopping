@@ -15,9 +15,9 @@ describe("selectEditorialContent", () => {
     createdAt: new Date(`2026-01-${String(i + 1).padStart(2, "0")}`),
   }));
   const categories = [
-    { slug: "second", name: "Second", nameEn: "Second", homeSortOrder: 2, bannerImage: null },
+    { slug: "second", name: "Second", nameEn: "Second", homeSortOrder: 2, bannerImage: null, cardImage: "/images/second-card.avif" },
     { slug: "hidden", name: "Hidden", nameEn: "Hidden", homeSortOrder: null, bannerImage: null },
-    { slug: "first", name: "First", nameEn: "First", homeSortOrder: 1, bannerImage: "/images/custom.avif" },
+    { slug: "first", name: "First", nameEn: "First", homeSortOrder: 1, bannerImage: "/images/custom-wide-banner.avif", cardImage: null, image: "/images/first-image.avif" },
   ];
 
   it("selects the newest eight products and two DB-ordered collections", async () => {
@@ -25,8 +25,20 @@ describe("selectEditorialContent", () => {
     const result = selectEditorialContent(products, categories);
     expect(result.featured.map((p) => p.id)).toEqual(["p9", "p8", "p7", "p6", "p5", "p4", "p3", "p2"]);
     expect(result.collections.map((c) => c.slug)).toEqual(["first", "second"]);
-    expect(result.collections[0]!.image).toBe("/images/custom.avif");
-    expect(result.collections[1]!.image).toMatch(/^\/images\/editorial\//);
+    /* Ruling（审查 Important-2，恢复旧首页裁定）：bannerImage 是运营上传的
+       宽幅落地页横幅（≈3.49:1），进首页 4:3 框会重度裁切并覆盖运营布局，
+       一律不进首页；集合影像只认 cardImage → image，缺图渲染中性块。 */
+    expect(result.collections[0]!.image).toBe("/images/first-image.avif");
+    expect(result.collections[1]!.image).toBe("/images/second-card.avif");
+  });
+
+  it("never uses bannerImage for homepage collections and returns null when image-less", async () => {
+    const { selectEditorialContent } = await import("@/components/shop/editorial-content");
+    const result = selectEditorialContent([], [
+      { slug: "wide", name: "Wide", homeSortOrder: 1, bannerImage: "/images/wide-banner.avif", cardImage: null, image: null },
+    ]);
+    expect(result.collections[0]!.image).toBeNull();
+    expect(result.heroImage).toMatch(/^\/images\/editorial\//);
   });
 
   it("returns safe editorial fallbacks for empty or image-less content", async () => {
