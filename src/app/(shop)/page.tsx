@@ -22,7 +22,8 @@ export default async function HomePage() {
 
   return (
     <>
-      <h1 className="sr-only">{orgName}</h1>
+      {/* 页面唯一 h1 由 EditorialHome 的编辑 Hero 提供（qa-a11y 要求 h1 ≤ 1）；
+          品牌名经 JSON-LD Organization 与页头 Logo 承载，不再重复 sr-only h1。 */}
       <EditorialHome {...editorial} />
       <script
         type="application/ld+json"

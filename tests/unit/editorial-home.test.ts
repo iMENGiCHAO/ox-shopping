@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const readSrc = (p: string) => readFileSync(path.join(root, p), "utf8");
 
 describe("selectEditorialContent", () => {
   const products = Array.from({ length: 10 }, (_, i) => ({
@@ -30,5 +36,12 @@ describe("selectEditorialContent", () => {
     expect(result.collections).toEqual([]);
     expect(result.heroImage).toMatch(/^\/images\/editorial\//);
     expect(result.heroImage.length).toBeGreaterThan(0);
+  });
+
+  it("renders exactly one h1 on the homepage (hero display, not a duplicate sr-only title)", () => {
+    const page = readSrc("src/app/(shop)/page.tsx");
+    expect(page, "homepage wrapper must not add its own h1").not.toContain("<h1");
+    const home = readSrc("src/components/shop/editorial-home.tsx");
+    expect((home.match(/<h1/g) ?? []).length, "editorial hero provides the single h1").toBe(1);
   });
 });
