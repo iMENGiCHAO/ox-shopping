@@ -133,10 +133,8 @@ const DICT: Dict = {
     en: "No products found in this collection yet.",
     zh: "该分类下暂无商品。",
   },
-  "No products available yet. Please check back soon.": {
-    en: "No products available yet. Please check back soon.",
-    zh: "暂无在售商品，敬请期待。",
-  },
+  /* Task 3（Editorial spec §5 PLP）：集合页展示真实商品数。 */
+  "{count} products": { en: "{count} products", zh: "{count} 件商品" },
   "No collections to browse right now.": {
     en: "No collections to browse right now.",
     zh: "暂无可浏览的分类。",

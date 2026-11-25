@@ -155,6 +155,32 @@
 [data-editorial] .editorial-principles-grid p { margin: 0; color: var(--editorial-soft); font-size: 0.85rem; line-height: 1.7; }
 [data-editorial] a:focus-visible, [data-editorial] button:focus-visible { outline: 2px solid var(--editorial-accent); outline-offset: 4px; }
 
+/* ── PLP / PDP 排印（Task 3）────────────────────────────────
+   spec §4：衬线仅用于 hero、页面标题与少量编辑文案；数据与按钮保持 sans。
+   仅 shop 作用域（data-editorial 挂在店铺根节点），后台 .admin-theme 不受影响。 */
+[data-editorial] .plp-shell h1,
+[data-editorial] .pdp-shell h1 {
+  font-family: var(--editorial-serif);
+  letter-spacing: -0.015em;
+}
+[data-editorial] .plp-meta {
+  margin: 0 0 2.25rem;
+  max-width: 62ch;
+}
+[data-editorial] .plp-meta .plp-desc {
+  margin: 0 0 0.5rem;
+  color: var(--editorial-soft);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+[data-editorial] .plp-meta .plp-count {
+  margin: 0;
+  color: var(--editorial-soft);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 @media (max-width: 767px) {
   [data-editorial] .editorial-hero { grid-template-columns: 1fr; min-height: 0; }
   [data-editorial] .editorial-hero-media { min-height: 42vh; }
