@@ -128,3 +128,26 @@ node scripts/qa/qa-lang.mjs           # 币种 → 语言/价格联动
 - E2E：`npm run test:e2e`（Playwright）。
 - 构建：`npm run build`；Docker 部署见 `Dockerfile`、`docker-compose.yml`、
   `deploy/nginx.conf`。
+
+## 7. Editorial Luxury 作用域（editorial-luxury-ui 分支，2026-11-26）
+
+> 本节描述 `editorial-luxury-ui` 分支引入的国际时尚编辑风呈现层。规范全文见
+> `docs/specs/2026-11-24-editorial-luxury-design.md`，验收见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
+
+- **作用域**：全部 Editorial 令牌挂在 `(shop)/layout.tsx` 的 `data-editorial`
+  根节点（`src/app/editorial.css`），仅前台 shop 生效；后台 `.admin-theme`
+  保持上方 SaaS 体系，两边互不引用（有静态守卫测试）。
+- **令牌**：`--editorial-canvas #F7F6F2` 暖白、`--editorial-ink #111111`、
+  `--editorial-soft #6F6B64`、`--editorial-line #D8D4CC` 发丝线、
+  `--editorial-accent #8B5E34` 古铜（仅 eyebrow/小标签）；衬线
+  `--editorial-serif` 只用于编辑 Hero、页面标题（PLP/PDP h1）与少量编辑文案，
+  数据表与按钮保持 sans。
+- **首页**：`editorial-home.tsx` —— 7/5 编辑 Hero、两个集合入口（DB
+  `homeSortOrder` 前两个）、Featured newest 前 8、品牌原则区；数据不硬编码。
+- **影像政策**：Unsplash 免费许可图仅作 Hero/Collection 氛围位
+  （`public/images/editorial/` + `docs/ASSET_LICENSES.md` 逐张记录），
+  商品卡一律保持 SKU 实拍图，编辑图不冒充实物。
+- **PLP**：集合页展示分类说明（精确匹配分类）与真实商品数
+  (`plp-meta`)，无新增筛选/排序控件。
+- **动效**：图片 hover 500-700ms 1.02-1.04 轻缩放；全部遵循
+  `prefers-reduced-motion`；无网络字体、无重阴影/玻璃拟态。

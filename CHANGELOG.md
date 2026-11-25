@@ -11,6 +11,15 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-11-26 · Editorial Luxury 前台改版（分支 editorial-luxury-ui）
+
+- **首页**：国际时尚编辑风重构——7/5 编辑 Hero、两个集合入口、Featured newest 前 8、品牌原则区；数据继续取 DB `homeSortOrder`/`newest`，不虚构内容（`45d158e`）。
+- **授权影像**：Unsplash 免费许可氛围图经 sharp 生成多尺寸 AVIF/WebP，逐张记录作者/许可/SHA-256 与尺寸（`8d1164b`，清单见 `docs/ASSET_LICENSES.md`）。
+- **PLP/PDP**：集合页新增真实商品数与分类说明、PLP/PDP 页面标题统一衬线排印（shop 作用域）；商品卡保持 SKU 实拍图，编辑图不冒充实物（`e760ae6`）。
+- **后台**：error/login 页标题回归统一层级；`.admin-theme` SaaS 体系与 Editorial 令牌完全隔离，静态守卫测试锁定（`0b35aae`）。
+- **验证**：typecheck/lint/qa:static 通过，单测 356/356、集成测试全绿、E2E 17 项全绿；视觉基线按 spec §10.3 有意更新（首页/PLP/搜索弹层）并记录差异原因；生产 standalone 视觉与水合验证见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
+- **边界**：分支保持不合并、不推送；Stripe/SMTP/S3/Redis 等外部运营验收项不因 UI 结果视为完成。
+
 ## 2026-11-23 · 商业化安全与资金一致性整改
 
 - **依赖与注册**：保存既有 87 文件基线 `711e3d7`；Next 16.4.6、Zod 4.6.7、Node >=20.18.1，生产/全量 audit 0。默认注册保持即用但不伪造邮箱验证；严格注册使用 PendingRegistration + 32 字节 opaque token + SHA-256 + 1h TTL，历史账号可补验（`458d17e`…`14de6ae`）。

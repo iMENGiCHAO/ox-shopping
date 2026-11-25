@@ -167,7 +167,9 @@ test.describe("视觉回归基线", () => {
     });
     await page.goto("/");
     await settle(page);
-    await expect(page.locator("section.grid.grid-cols-2 > a")).toHaveCount(2);
+    // 2026-11-26 Editorial 改版（spec §10.3 有意更新 DOM 断言）：
+    // 旧首页 section.grid.grid-cols-2 双集合卡已由 editorial-collections 取代。
+    await expect(page.locator("[data-testid='editorial-collections'] a.editorial-collection-card")).toHaveCount(2);
     expect(hydrationErrors).toEqual([]);
     // 打开顶栏搜索浮层：等弹层真正出现再截图（此前固定 600ms 在慢卷上会拍成
     // 「弹层未打开」的全页差异，实测 flaky 35% 像素差）
