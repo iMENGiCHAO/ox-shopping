@@ -94,7 +94,7 @@ export function CookieConsent() {
   return (
     <div
       ref={boxRef}
-      className="fixed inset-x-0 bottom-0 z-50 border-t bg-background/95 p-4 backdrop-blur"
+      className="editorial-cookie-bar fixed inset-x-0 bottom-0 z-50 border-t bg-background p-4"
     >
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 sm:flex-row">
         <p className="text-center text-sm text-muted-foreground sm:text-left">

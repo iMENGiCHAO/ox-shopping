@@ -77,14 +77,17 @@
   width: fit-content;
   min-height: 48px;
   margin-top: 2.5rem;
-  padding: 0.8rem 1.2rem;
-  background: var(--editorial-ink);
-  color: var(--editorial-paper);
+  padding: 0.4rem 0.1rem;
+  border-bottom: 1px solid var(--editorial-ink);
+  color: var(--editorial-ink);
   font-size: 0.75rem;
   letter-spacing: 0.04em;
-  transition: opacity 200ms ease;
+  transition: border-color 200ms ease, color 200ms ease;
 }
-[data-editorial] .editorial-primary-link:hover { opacity: 0.82; }
+[data-editorial] .editorial-primary-link:hover {
+  border-bottom-color: var(--editorial-accent);
+  color: var(--editorial-accent);
+}
 [data-editorial] .editorial-collections {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -188,6 +191,25 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+
+/* 工艺提升（大爷诊断还差顶级）：顶栏脱离旧参考站的纯黑复刻，
+   在 shop 作用域内改 editorial 画布底 + 墨字 + 底部发丝线；
+   默认白色 wordmark 在暖白底 invert 反色。
+   注意：admin 区不受影响（.admin-theme 自持体系，editorial.css 全选择器
+   已由守卫测试强制挂在 [data-editorial] 下）。 */
+[data-editorial] header {
+  background: var(--editorial-canvas);
+  color: var(--editorial-ink);
+  border-bottom: 1px solid var(--editorial-line);
+}
+[data-editorial] .header-logo img { filter: invert(1); }
+[data-editorial] .header-utils a,
+[data-editorial] .header-utils button { color: var(--editorial-ink); }
+[data-editorial] .editorial-cookie-bar {
+  background: var(--editorial-canvas);
+  border-top: 1px solid var(--editorial-line);
+}
+[data-editorial] .editorial-cookie-bar p { color: var(--editorial-soft); }
 
 /* 终审 Important-3：Hero 非对称 7/5 栅格在 768-1023px 会把媒体列压成
    ~250px 细条，单列断点从 767px 提到 1023px；其余区块保持 767px。 */
