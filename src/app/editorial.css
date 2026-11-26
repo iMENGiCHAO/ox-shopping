@@ -22,7 +22,7 @@
   position: relative;
   min-height: 70vh;
   overflow: hidden;
-  background: #e8eceb;
+  background: #ebe8e0; /* 暖灰阶 WARM_RAMP[2]：与画布同族，杜绝冷蓝灰 */
 }
 [data-editorial] .editorial-hero-media img,
 [data-editorial] .editorial-collection-media img {
@@ -107,7 +107,7 @@
   position: relative;
   overflow: hidden;
   aspect-ratio: 4 / 3;
-  background: #ecebe7;
+  background: #ebe8e0;
 }
 [data-editorial] .editorial-collection-card:hover .editorial-collection-media img { transform: scale(1.025); }
 [data-editorial] .editorial-collection-caption { padding-top: 1.25rem; }
