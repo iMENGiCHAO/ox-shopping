@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { EditorialReveal } from "@/components/shop/editorial-reveal";
 import { ProductCard } from "@/components/shop/product-card";
 import { ProductGrid } from "@/components/shop/product-grid";
 import { toCardData } from "@/components/shop/types";
@@ -70,10 +71,28 @@ export async function EditorialHome({
         </div>
       </section>
 
+      {/* 品牌 marquee 带：获奖排版驱动的标志元素。装饰性 aria-hidden，
+          轨道内容复制两份实现无缝循环，reduced-motion 静止（见 CSS）。 */}
+      <div className="editorial-marquee" aria-hidden="true">
+        <div className="editorial-marquee-track">
+          {[0, 1].map((copy) => (
+            <span key={copy} className="editorial-marquee-group">
+              {["Ox Shopping", "Considered essentials", "Quiet design", "The Ox Edit"].map((word) => (
+                <span key={word} className="editorial-marquee-item">
+                  {word}
+                  <span className="editorial-marquee-dot">·</span>
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
+      </div>
+
       {collections.length > 0 ? (
         <section className="editorial-collections" aria-label={t("Shop collection")} data-testid="editorial-collections">
           {collections.map((category, index) => (
-            <Link key={category.slug} href={`/collections/${category.slug}`} className="editorial-collection-card">
+            <EditorialReveal key={category.slug} delay={index * 120}>
+            <Link href={`/collections/${category.slug}`} className="editorial-collection-card">
               <div className="editorial-collection-media">
                 {category.image ? (
                   <Image
@@ -93,6 +112,7 @@ export async function EditorialHome({
                 <span className="editorial-text-link">{t("Shop collection")} ↗</span>
               </div>
             </Link>
+            </EditorialReveal>
           ))}
         </section>
       ) : null}
@@ -108,13 +128,16 @@ export async function EditorialHome({
           </Link>
         </header>
         <ProductGrid variant="home">
-          {featured.map((product) => (
-            <ProductCard key={product.id} product={toCardData(product)} />
+          {featured.map((product, index) => (
+            <EditorialReveal key={product.id} delay={index * 100}>
+              <ProductCard product={toCardData(product)} />
+            </EditorialReveal>
           ))}
         </ProductGrid>
       </section>
 
       <section className="editorial-principles" aria-label={t("Our principles")}>
+        <EditorialReveal>
         <p className="editorial-eyebrow">{t("Our principles")}</p>
         <div className="editorial-principles-grid">
           <h2>{t("Less noise. Better essentials.")}</h2>
@@ -127,6 +150,7 @@ export async function EditorialHome({
             <p>{t("Useful forms, honest details and no unnecessary decoration.")}</p>
           </div>
         </div>
+        </EditorialReveal>
       </section>
     </div>
   );

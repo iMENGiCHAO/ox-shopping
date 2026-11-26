@@ -99,6 +99,10 @@ async function settle(page: import("@playwright/test").Page) {
       }
     })
     .catch(() => {});
+  // 视觉基线必须确定：滚动渐现（editorial-reveal）依赖视口，fullPage 截图时
+  // 视口外元素不会触发 is-visible。emulateMedia reduced-motion 让 CSS 直接终态
+  // （test.use 的 reducedMotion 在当前 Playwright 版本类型不支持，运行时被忽略）。
+  await page.emulateMedia({ reducedMotion: "reduce" });
   // 给懒加载/轮播/入场动画一点稳定时间，并再次确保截图从真正的页面顶部开始。
   await page.waitForTimeout(400);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
