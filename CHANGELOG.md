@@ -17,8 +17,14 @@
 - **授权影像**：Unsplash 免费许可氛围图经 sharp 生成多尺寸 AVIF/WebP，逐张记录作者/许可/SHA-256 与尺寸（`8d1164b`，清单见 `docs/ASSET_LICENSES.md`）。
 - **PLP/PDP**：集合页新增真实商品数与分类说明、PLP/PDP 页面标题统一衬线排印（shop 作用域）；商品卡保持 SKU 实拍图，编辑图不冒充实物（`e760ae6`）。
 - **后台**：error/login 页标题回归统一层级；`.admin-theme` SaaS 体系与 Editorial 令牌完全隔离，静态守卫测试锁定（`0b35aae`）。
-- **验证**：typecheck/lint/qa:static 通过，单测 356/356、集成测试全绿、E2E 17 项全绿；独立 fresh-context 终审（0 Critical）后修复双 h1、集合影像旧裁定回退、平板断点；工艺补强：黑顶栏改 editorial 暖白条、Hero CTA 改下划线 text-link、cookie 条去玻璃拟态、演示图色相乱跳改单一暖灰阶 WARM_RAMP（守卫测试 RED→GREEN）；视觉基线按 spec §10.3 有意更新并记录原因；生产 standalone 5 视口 20 组 0 溢出 0 水合错误，见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
-- **边界**：分支保持不合并、不推送；Stripe/SMTP/S3/Redis 等外部运营验收项不因 UI 结果视为完成。
+- **验证**：typecheck/lint/qa:static 通过，单测 356/356、集成测试全绿、E2E 17 项全绿；独立 fresh-context 终审（0 Critical）后修复双 h1、集合影像旧裁定回退、平板断点；工艺补强：Hero CTA 改下划线 text-link、cookie 条去玻璃拟态、演示图色相乱跳改单一暖灰阶 WARM_RAMP（守卫测试 RED→GREEN）；视觉基线按 spec §10.3 有意更新并记录原因；生产 standalone 5 视口 20 组 0 溢出 0 水合错误，见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
+- **边界**：分支不合并 main；2026-11-26 起经大爷指令以普通 push 推送 origin 独立分支（不覆盖既有分支）；Stripe/SMTP/S3/Redis 等外部运营验收项不因 UI 结果视为完成。
+
+## 2026-11-27 · 获奖级排版动效 + 三轮裁决修正（分支 editorial-luxury-ui，已推送 origin）
+
+- **裁决修正**：顶栏撤回为与底栏一致纯黑（`dc5fa95`，越权暖白覆盖撤销）；`site_settings.siteName` 历史脏值改 Ox Shopping，守卫锁死 src/prisma/tests 零旧名（`7d71ac9`）。
+- **排版动效**：研究 GitHub/获奖圈标杆（vercel/commerce、OUTFIT® Awwwards SOTD、Zentry 滚动动效、2026 奢侈趋势）后落地——Hero 主标 7vw 超大字、品牌 marquee 无限循环、EditorialReveal 滚动渐现（IO + reduced-motion 终态）、集合桌面错位网格（`5f183c0`）。
+- **验证**：单测 363/363、typecheck/lint/build 0、E2E 基线两轮 17/17（emulateMedia reduced-motion 防抖）、生产 20 视口 0 溢出 0 水合错误；DOM 量化双模式动效正确。
 
 ## 2026-11-23 · 商业化安全与资金一致性整改
 
