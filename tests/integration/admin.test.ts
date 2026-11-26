@@ -196,7 +196,7 @@ describe("用户管理与审计", () => {
     const update = await callApi(PUT, {
       method: "PUT",
       cookies: cookiesOf(adminJar),
-      body: { siteName: "星辰商城（测试）" },
+      body: { siteName: "Ox Shopping（测试）" },
     });
     expect(update.status).toBe(200);
 
@@ -204,7 +204,7 @@ describe("用户管理与审计", () => {
     await callApi(PUT, {
       method: "PUT",
       cookies: cookiesOf(adminJar),
-      body: { siteName: "星辰商城" },
+      body: { siteName: "Ox Shopping" },
     });
   });
 });

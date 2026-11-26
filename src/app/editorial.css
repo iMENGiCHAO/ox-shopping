@@ -192,19 +192,9 @@
   text-transform: uppercase;
 }
 
-/* 工艺提升（大爷诊断还差顶级）：顶栏脱离旧参考站的纯黑复刻，
-   在 shop 作用域内改 editorial 画布底 + 墨字 + 底部发丝线；
-   默认白色 wordmark 在暖白底 invert 反色。
-   注意：admin 区不受影响（.admin-theme 自持体系，editorial.css 全选择器
-   已由守卫测试强制挂在 [data-editorial] 下）。 */
-[data-editorial] header {
-  background: var(--editorial-canvas);
-  color: var(--editorial-ink);
-  border-bottom: 1px solid var(--editorial-line);
-}
-[data-editorial] .header-logo img { filter: invert(1); }
-[data-editorial] .header-utils a,
-[data-editorial] .header-utils button { color: var(--editorial-ink); }
+/* 2026-11-26 大爷裁决：顶栏与底栏必须一致黑。曾按“编辑风”把顶栏改暖白
+   （越权），已撤回 —— header.tsx/footer.tsx 同为 bg-ink，此处不再有任何
+   顶栏覆盖。cookie 横幅（非底栏）保留 canvas + 发丝线。 */
 [data-editorial] .editorial-cookie-bar {
   background: var(--editorial-canvas);
   border-top: 1px solid var(--editorial-line);
