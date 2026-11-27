@@ -26,6 +26,12 @@
 - **排版动效**：研究 GitHub/获奖圈标杆（vercel/commerce、OUTFIT® Awwwards SOTD、Zentry 滚动动效、2026 奢侈趋势）后落地——Hero 主标 7vw 超大字、品牌 marquee 无限循环、EditorialReveal 滚动渐现（IO + reduced-motion 终态）、集合桌面错位网格（`5f183c0`）。
 - **验证**：单测 363/363、typecheck/lint/build 0、E2E 基线两轮 17/17（emulateMedia reduced-motion 防抖）、生产 20 视口 0 溢出 0 水合错误；DOM 量化双模式动效正确。
 
+## 2026-11-27 · 街头潮流风重做（1b95e93，已推送 origin）
+
+- **路线转向**：文艺性冷淡四轮被否，按大爷「去 GitHub 学 UI 设计库」指令改走街头潮流 neo-brutalism（标杆 Departamento 酸黄+深黑数字 zine；React Bits/Aceternity/Magic UI 手法）。
+- **落地**：Space Grotesk 700 大写替换衬线（next/font 自托管）；`--editorial-acid #d7ff3f` 酸黄 hero 底；CTA 实心黑块大写；marquee 黑带白字酸分隔；NEW DROP 旋转贴纸；商品卡墨边硬影；home overflow-x:clip 防装饰溢出。
+- **验证**：单测 367/367、E2E 两轮 17/17、typecheck/lint/build 0、20 视口 0 溢出、DOM 量化全元素实锤。黑顶栏/暖灰阶商品图/IP 红线不动。
+
 ## 2026-11-23 · 商业化安全与资金一致性整改
 
 - **依赖与注册**：保存既有 87 文件基线 `711e3d7`；Next 16.4.6、Zod 4.6.7、Node >=20.18.1，生产/全量 audit 0。默认注册保持即用但不伪造邮箱验证；严格注册使用 PendingRegistration + 32 字节 opaque token + SHA-256 + 1h TTL，历史账号可补验（`458d17e`…`14de6ae`）。
