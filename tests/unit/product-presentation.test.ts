@@ -8,15 +8,6 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 
-/** 提取 CSS 中第一个含 selector 的规则块（selector..}），用于断言令牌作用域。 */
-function cssRule(css: string, selector: string): string {
-  const idx = css.indexOf(selector);
-  if (idx === -1) return "";
-  const open = css.indexOf("{", idx);
-  const close = css.indexOf("}", open);
-  return open === -1 || close === -1 ? "" : css.slice(idx, close + 1);
-}
-
 describe("editorial product presentation (Task 3)", () => {
   it("renders the real product count and the category description on collection listing", () => {
     const src = read("src/components/shop/collection-listing.tsx").replace(/\s+/g, " ");
@@ -25,12 +16,10 @@ describe("editorial product presentation (Task 3)", () => {
     expect(src).toContain("description");
   });
 
-  it("applies the editorial serif only to PLP/PDP page titles via scoped tokens", () => {
+  it("leaves PLP/PDP titles on the native shop.x.com typography", () => {
     const css = read("src/app/editorial.css");
-    const plp = cssRule(css, "[data-editorial] .plp-shell h1");
-    const pdp = cssRule(css, "[data-editorial] .pdp-shell h1");
-    expect(plp).toContain("var(--editorial-serif)");
-    expect(pdp).toContain("var(--editorial-serif)");
+    expect(css).not.toContain(".plp-shell h1");
+    expect(css).not.toContain(".pdp-shell h1");
   });
 
   it("registers the zh translation for the product count line", () => {

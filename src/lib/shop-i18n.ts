@@ -203,33 +203,6 @@ const DICT: Dict = {
     zh: "保存 Cookie 偏好失败，请稍后重试",
   },
 
-  /* ── Editorial home ────────────────────────────────────────────── */
-  "The Ox Edit": { en: "The Ox Edit", zh: "Ox 精选" },
-  "Editorial collection of minimalist apparel": {
-    en: "Editorial collection of minimalist apparel",
-    zh: "极简服饰系列编辑图",
-  },
-  "Considered essentials.": { en: "Considered essentials.", zh: "用心精选，简约日常。" },
-  "Quietly made for every day.": { en: "Quietly made for every day.", zh: "为每个平凡日子而做。" },
-  "Minimal form. Useful details. A quieter way to choose well.": {
-    en: "Minimal form. Useful details. A quieter way to choose well.",
-    zh: "简约外形，实用细节，让选择回归从容。",
-  },
-  "Explore the collection": { en: "Explore the collection", zh: "探索完整系列" },
-  "Shop collection": { en: "Shop collection", zh: "选购系列" },
-  "Featured products": { en: "Featured products", zh: "精选商品" },
-  "View all products": { en: "View all products", zh: "查看全部商品" },
-  "Our principles": { en: "Our principles", zh: "我们的原则" },
-  "Less noise. Better essentials.": { en: "Less noise. Better essentials.", zh: "更少喧嚣，更好日常。" },
-  "Thoughtful materials": { en: "Thoughtful materials", zh: "用心选择材质" },
-  "Chosen for daily use, not for show.": { en: "Chosen for daily use, not for show.", zh: "为日常使用而选，不为展示而生。" },
-  "Quiet design": { en: "Quiet design", zh: "克制的设计" },
-  "Useful forms, honest details and no unnecessary decoration.": {
-    en: "Useful forms, honest details and no unnecessary decoration.",
-    zh: "实用的形态、真实的细节，不做多余装饰。",
-  },
-  "Collection editorial image": { en: "Collection editorial image", zh: "系列编辑图" },
-
   /* ── Cart ─────────────────────────────────────────────────────── */
   "Your cart is empty": { en: "Your cart is empty", zh: "购物车是空的" },
   Subtotal: { en: "Subtotal", zh: "小计" },

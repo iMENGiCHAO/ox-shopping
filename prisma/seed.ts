@@ -212,7 +212,6 @@ async function seedProducts(categoryMap: Map<string, string>) {
   // 演示首页陈列顺序（沿用中性目录上线时的排序）
   const HOME_ORDER = [
     "ox-multi-tumbler",
-    "ox-hydration-vessel",
     "ox-reflective-tee",
     "ox-kids-constellation-tee",
     "ox-kids-constellation-hoodie",
@@ -238,6 +237,8 @@ async function seedProducts(categoryMap: Map<string, string>) {
     "ox-core-tee",
     "ox-core-hoodie",
     "ox-core-dad-hat",
+    // 无实拍商品保留销售但沉底：首屏只呈现真实产品照片，不让文字卡占据门面
+    "ox-hydration-vessel",
   ];
   let created = 0;
   for (const p of demoProducts) {

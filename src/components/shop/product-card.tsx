@@ -82,7 +82,7 @@ export async function ProductCard({ product, priority, className }: ProductCardP
   return (
     <Link
       href={localizePath(`/products/${product.slug}`, lang)}
-      className={cn("group block editorial-product-card", className)}
+      className={cn("group block", className)}
     >
       <div className="relative aspect-square w-full overflow-hidden">
         {/* 副图层常驻底层；主图悬停淡出即换图——无交叉淡化凹陷 */}
