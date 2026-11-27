@@ -1,4 +1,5 @@
 import "../editorial.css";
+import { Space_Grotesk } from "next/font/google";
 import { Header } from "@/components/shop/header";
 import { Footer } from "@/components/shop/footer";
 import { CartProvider } from "@/components/shop/cart-provider";
@@ -10,6 +11,16 @@ import { ShopLangProvider } from "@/components/shop/lang-provider";
 import { getLang, getT } from "@/lib/shop-i18n-server";
 import { getSiteSettings, pickLang } from "@/server/services/settings.service";
 import { brandFallback } from "@/lib/env";
+
+/* 街头潮流风 display 字体（2026-11-27 大爷「潮流时尚」裁决）：
+   Space Grotesk 粗黑大写是 Departamento/街头潮牌的标志性骨架，替换原衬线文艺风。
+   next/font 自托管（构建期内联 woff2，运行时零外部请求），display: swap 防阻塞。 */
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["400", "500", "700"],
+  variable: "--font-space-grotesk",
+  display: "swap",
+});
 
 // Header 依赖 cookie 判断登录态，商城前台页面全部动态渲染
 export const dynamic = "force-dynamic";
@@ -54,7 +65,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           {/* data-shop-root：店铺前台作用域锚点。
               globals.css 借它把 .container 的断点封顶改成 --shell-max 收敛，
               后台（admin）不受影响。 */}
-          <div data-shop-root data-editorial className="flex min-h-screen flex-col bg-card text-foreground">
+          <div data-shop-root data-editorial className={`${spaceGrotesk.variable} flex min-h-screen flex-col bg-card text-foreground`}>
             {/* 无障碍：跳到主内容(文档 §7) */}
             <a
               href="#main-content"

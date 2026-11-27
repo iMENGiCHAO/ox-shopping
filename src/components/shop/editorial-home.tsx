@@ -58,6 +58,7 @@ export async function EditorialHome({
           />
         </div>
         <div className="editorial-hero-copy">
+          <span className="editorial-sticker" aria-hidden="true">New Drop · 2026</span>
           <p className="editorial-eyebrow">{t("The Ox Edit")}</p>
           <h1 id="editorial-hero-title" className="editorial-display">
             {t("Considered essentials.")}
