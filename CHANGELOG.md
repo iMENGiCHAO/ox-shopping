@@ -11,6 +11,12 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-11-28 · 按 shop.x.com 参照整体回退（f6dc050，已推送 origin）
+
+- **最终参照**：大爷指定 shop.x.com，撤回此前 editorial/街头实验；首页恢复 Ox Shopping + All Products + 实物商品网格，删除 hero/marquee/sticker/酸色/实验字体及关联组件、词典和旧守卫。
+- **商品影像**：28 个商品恢复 `public/images/products` 实拍，2 个无实拍商品保留中性图并沉底，首屏全部真实照片；新增 `shopx-alignment` 守卫 4 例。
+- **验证**：单测 356/356、typecheck/lint/build 全 0、视觉基线有意更新、完整 E2E 17/17、生产 20 视口 0 溢出 0 水合/控制台错误。
+
 ## 2026-11-26 · Editorial Luxury 前台改版（分支 editorial-luxury-ui）
 
 - **首页**：国际时尚编辑风重构——7/5 编辑 Hero、两个集合入口、Featured newest 前 8、品牌原则区；数据继续取 DB `homeSortOrder`/`newest`，不虚构内容（`45d158e`）。
