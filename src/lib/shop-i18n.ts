@@ -38,6 +38,10 @@ const DICT: Dict = {
   } /* ── Top nav (header) ──────────────────────────────────────────── */,
   Shop: { en: "Shop", zh: "购物" },
   "All Products": { en: "All Products", zh: "全部商品" },
+  "No products available yet. Please check back soon.": {
+    en: "No products available yet. Please check back soon.",
+    zh: "暂无商品，请稍后再来。",
+  },
   Account: { en: "Account", zh: "账户" },
   "Sign In": { en: "Sign In", zh: "登录" },
   Login: { en: "Login", zh: "登录" },
@@ -134,7 +138,6 @@ const DICT: Dict = {
     zh: "该分类下暂无商品。",
   },
   /* Task 3（Editorial spec §5 PLP）：集合页展示真实商品数。 */
-  "{count} products": { en: "{count} products", zh: "{count} 件商品" },
   "No collections to browse right now.": {
     en: "No collections to browse right now.",
     zh: "暂无可浏览的分类。",

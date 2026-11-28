@@ -49,12 +49,6 @@ export async function CollectionListing({ categorySlug }: { categorySlug: string
    */
   const heroImage = currentCategory?.bannerImage || "";
 
-  /* spec §5 PLP「标题、集合说明、真实商品数」：说明只认**精确匹配**的分类——
-     子分类落地页回落父分类横幅（沿用上方 currentCategory 逻辑），
-     但不借用父分类的 description，避免把父级文案张冠李戴到子集合页。 */
-  const categoryDescription =
-    categories.find((c) => c.slug === categorySlug)?.description?.trim() || "";
-
   return (
     <div className="pb-16">
       {/* 原站 2026-10-09 复核（借代理直读现行 DOM）：集合内页已改版为「透明顶栏叠在
@@ -101,18 +95,11 @@ export async function CollectionListing({ categorySlug }: { categorySlug: string
             {tEmpty("No products found in this collection yet.")}
           </p>
         ) : (
-          <>
-            {/* spec §5 PLP：集合说明 + 真实商品数（纯呈现，无新增控件） */}
-            <div className="plp-meta">
-              {categoryDescription ? <p className="plp-desc">{categoryDescription}</p> : null}
-              <p className="plp-count">{tEmpty("{count} products", { count: rows.length })}</p>
-            </div>
-            <ProductGrid>
-              {rows.map((product, i) => (
-                <ProductCard key={product.id} product={toCardData(product)} priority={i < 3} />
-              ))}
-            </ProductGrid>
-          </>
+          <ProductGrid>
+            {rows.map((product, i) => (
+              <ProductCard key={product.id} product={toCardData(product)} priority={i < 3} />
+            ))}
+          </ProductGrid>
         )}
       </div>
     </div>

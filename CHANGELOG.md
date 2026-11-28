@@ -11,6 +11,15 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-11-28 · 全栈商业就绪审计与高危修复（分支 editorial-luxury-ui）
+
+- **参考站对齐**：首页恢复双集合 Hero + 原站网格令牌（26px 标题 / y555 首行），PLP 去除额外 meta，集合改用已登记 Unsplash 许可实拍；`qa:layout` 46/46，生产 20 视口 0 溢出 0 水合错误。
+- **资金/库存 Critical 修复**：双 PI 交错支付漏退（Session 幂等键 + CAS 失败者同样退款）、渠道化 Stripe 统一密钥与已验证 PI、退款回补改锁内 fresh.status、全 inactive 变体禁止下单且后台仅聚合 active、specStock 强制完整规格组合与多维库存取 min。
+- **安全修复**：备份演练改随机临时库并禁止源库同名/失败 DROP；后台订单 GET 纯读；支付渠道 enabled 统一守卫（含历史缺 webhookSecret 拒绝）；assign 响应剥游客 accessToken。
+- **业务 Warning 修复**：COD 收款只能商家确认（顾客自助禁确认、管理员可 SHIPPED→DELIVERED）、未收款 COD 禁发票且金额含 codFee、PaymentLog 去重、规格商品通用 PUT 禁直写 stock、零元单直接结清、购物车原子增量、物流停用 code 拒绝、免邮佣金基数与冲正、人工结算终态/欠款守卫、国际地址入 PDF。
+- **验证**：单测 376/376、集成 238/238、E2E 17/17（基线按 §10.3 更新）、typecheck/lint/build 全 0、qa:layout 46/46。
+- **商业结论**：代码层面审计项已修，但**当前环境仍不可直接商用**——preflight 6/13，真实 Stripe/邮件/S3/Redis/Sentry/HTTPS/备份恢复未配置未验收，Docker CLI 缺失致 compose smoke 未跑；上线前必须完成 `docs/PRODUCTION_CHECKLIST.md` 全部外部服务验收。
+
 ## 2026-11-28 · 按 shop.x.com 参照整体回退（f6dc050，已推送 origin）
 
 - **最终参照**：大爷指定 shop.x.com，撤回此前 editorial/街头实验；首页恢复 Ox Shopping + All Products + 实物商品网格，删除 hero/marquee/sticker/酸色/实验字体及关联组件、词典和旧守卫。

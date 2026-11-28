@@ -58,6 +58,7 @@ export const stripeProvider: PaymentProvider = {
         total: input.total,
         customerEmail: input.customerEmail ?? "",
         accessToken: input.accessToken,
+        previousSessionId: input.previousSessionId,
       },
       // 渠道化路径以订单总额单行结算（明细进 Stripe 商品名）
       [{ name: input.subject, quantity: 1, price: input.total }],

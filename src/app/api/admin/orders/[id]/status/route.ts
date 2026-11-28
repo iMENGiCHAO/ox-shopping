@@ -34,8 +34,10 @@ export const PUT = apiHandler(async (req, ctx) => {
 
   const order = await getOrderById(id);
 
-  // 管理员不能直接标记为已送达，只能由购物者确认收货
-  if (input.status === "DELIVERED" && order.status === "SHIPPED") {
+  // 普通在线单：管理员不能直接标记为已送达，只能由购物者确认收货。
+  // COD 例外：DELIVERED 意味着「现金已收讫」，必须由商家确认回款——顾客点「收到货」
+  // 证明不了现金已交给快递员。因此 COD 反而只能由管理员在此确认（商业审计 Warning）。
+  if (input.status === "DELIVERED" && order.status === "SHIPPED" && !order.isCashOnDelivery) {
     throw new ApiError(400, "BAD_REQUEST", "已送达状态需由购物者在前端确认收货，管理员不可直接操作");
   }
 

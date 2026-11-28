@@ -19,7 +19,7 @@ export const demoCategories = [
     nameEn: "Ox Collection",
     slug: "ox-collection",
     description: "Ox signature collection",
-    image: "/images/demo/banner-ox.jpg",
+    image: "/images/editorial/apparel-rack-1200.webp",
     sortOrder: 1,
   },
   {
@@ -27,7 +27,7 @@ export const demoCategories = [
     nameEn: "Ox Essentials Collection",
     slug: "ox-essentials-collection",
     description: "Ox everyday essentials",
-    image: "/images/demo/banner-ox-essentials.jpg",
+    image: "/images/editorial/cotton-tees-1200.webp",
     sortOrder: 2,
   },
 ];

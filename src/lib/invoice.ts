@@ -123,6 +123,8 @@ export interface InvoiceInput {
     city?: string;
     district?: string;
     detail?: string;
+    country?: string;
+    postalCode?: string;
   } | null;
   items: { productName: string; sku: string; price: number; quantity: number; subtotal: number }[];
 }
@@ -170,9 +172,12 @@ export function generateInvoicePdf(input: InvoiceInput): Promise<Buffer> {
     doc.text(`${c.customer}${input.customerName} (${input.customerEmail})`);
     if (input.address) {
       const a = input.address;
-      doc.text(
-        `${c.shipTo}${a.province ?? ""}${a.city ?? ""}${a.district ?? ""}${a.detail ?? ""} (${a.recipientName ?? ""} ${a.phone ?? ""})`,
-      );
+      const address = [a.province, a.city, a.district, a.detail, a.postalCode, a.country]
+        .filter(Boolean)
+        .join(", ");
+      doc.text(`${c.shipTo}${address} (${a.recipientName ?? ""} ${a.phone ?? ""})`, {
+        width: doc.page.width - doc.page.margins.left - doc.page.margins.right,
+      });
     }
     doc.moveDown(1);
 
@@ -213,7 +218,10 @@ export function generateInvoicePdf(input: InvoiceInput): Promise<Buffer> {
     const line = (label: string, value: string, bold = false) => {
       doc.fontSize(bold ? 12 : 10).fillColor(bold ? "#111827" : "#374151");
       doc.text(label, 360, doc.y);
-      doc.text(value, rightX, doc.y - (bold ? 14 : 12), { width: 80, align: "right" });
+      doc.text(value, rightX, doc.y - (bold ? 14 : 12), {
+        width: doc.page.width - doc.page.margins.right - rightX,
+        align: "right",
+      });
       doc.moveDown(bold ? 1.1 : 0.7);
     };
     line(c.subtotal, formatMoney(input.subtotal, input.currency));

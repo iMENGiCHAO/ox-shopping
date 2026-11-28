@@ -22,6 +22,7 @@ import {
   createCheckoutSession,
   createStripeRefund,
   retrieveCheckoutSession,
+  type StripeKeysOverride,
 } from "@/lib/payment/stripe";
 import { createMockPaymentUrl } from "@/lib/payment/mock";
 import { getChannelRuntimeByCode } from "@/lib/payment/channel.service";
@@ -40,7 +41,11 @@ import {
 import { notifyRestock } from "@/server/services/notify-me.service";
 import { logPayment } from "@/server/services/payment-log.service";
 import { sanitizePlainText } from "@/lib/sanitize";
-import { assertValidSpecs, specKey } from "@/server/services/cart.service";
+import {
+  assertCompleteSpecStockSelection,
+  assertValidSpecs,
+  specKey,
+} from "@/server/services/cart.service";
 import type { SpecSelection } from "@/server/services/cart.service";
 import { calculateShippingFee } from "@/server/services/shipping.service";
 import { assertRatesUsableForMoney, RateUnavailableError } from "@/components/shop/currency-server";
@@ -525,11 +530,14 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
     const variantProductIds = [...new Set(input.items.map((i) => i.productId).filter(Boolean))];
     const variantRows = variantProductIds.length
       ? await tx.productVariant.findMany({
-          where: { productId: { in: variantProductIds }, isActive: true },
+          where: { productId: { in: variantProductIds } },
         })
       : [];
+    // 是否有变体记录决定库存模式；active 为空也必须拒绝，不能回落商品总库存。
+    const productsWithVariants = new Set(variantRows.map((v) => v.productId));
     const variantsByProduct = new Map<string, VariantLike[]>();
     for (const v of variantRows) {
+      if (!v.isActive) continue;
       const list = variantsByProduct.get(v.productId) ?? [];
       list.push({
         id: v.id,
@@ -639,8 +647,7 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
       // —— 变体模式（组合粒度）——
       // 复用 0a 已解析的组合：计价与扣库存用**同一个** variant（资金审计 H1
       // 一致性约束 —— 若此处重新 findVariant，两次解析理论上可能因数据竞态不同步）
-      const productVariants = variantsByProduct.get(item.productId ?? "") ?? [];
-      if (productVariants.length > 0) {
+      if (productsWithVariants.has(item.productId)) {
         const variant = resolvedVariants[i]!;
         const vplan = planVariantDeduction(variant, item.quantity, fresh.isPresale);
         if (!vplan.ok) {
@@ -682,6 +689,10 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
         });
         continue;
       }
+
+      // 非变体 specStock：锁内重新确认所有被追踪维度均有唯一有效选择。
+      assertValidSpecs(fresh.attributes, item.attributes);
+      assertCompleteSpecStockSelection(fresh.specStock, item.attributes);
 
       // 规格级校验与扣减计划（未追踪的组/值视为可用）；
       // 聚合基准 = 同商品上一行的扣减结果，保证多行扣减全部生效
@@ -927,6 +938,13 @@ export async function createPaymentUrl(
   if (order.status !== "PENDING_PAYMENT")
     throw badRequest("This order cannot be paid in its current state");
 
+  // 商业审计 Warning：100% 折扣后 total=0 的订单不能送进 Stripe（unit_amount=0 会被网关
+  // 拒绝，订单最终过期）。零元即已结清：直接按已支付入账并跳订单详情，不走任何网关。
+  if (Number(order.total) <= 0) {
+    await markOrderPaid(order.orderNumber, `free-${order.orderNumber}`);
+    return orderUrlFor(order);
+  }
+
   // 收银台展示用的品牌名与订单摘要 —— 统一从站点设置取，不写死字面量。
   // 摘要按当前语言生成：英文站不该在 Stripe/PayPal 账单上出现中文。
   const settings = await getSiteSettings();
@@ -1009,7 +1027,8 @@ export async function createPaymentUrl(
     const channel = await getChannelRuntimeByCode("stripe");
     if (channel && channel.enabled) {
       const provider = getProvider(channel.provider);
-      if (!provider.isConfigured(channel.config)) {
+      // 历史 enabled=true 行也必须满足运行时 ready；不能只靠新写入口守卫。
+      if (!provider.isConfigured(channel.config) || provider.isReady?.(channel.config) === false) {
         throw badRequest("This payment method is not configured, please choose another one");
       }
       // 币种兜底校验（与前台置灰同口径；stripe 未声明币种 = 全币种放行）
@@ -1045,6 +1064,7 @@ export async function createPaymentUrl(
           subject,
           customerEmail,
           accessToken: order.accessToken,
+          previousSessionId: order.paymentSessionId,
           brandName,
         },
         channel.config,
@@ -1096,6 +1116,7 @@ export async function createPaymentUrl(
         customerEmail,
         // 游客单回跳结果页后要能继续查看订单
         accessToken: order.accessToken,
+        previousSessionId: order.paymentSessionId,
       },
       [
         {
@@ -1136,6 +1157,14 @@ export async function createPaymentUrl(
  * 二次支付原路退回（资金审计 D1）：Stripe 用固定幂等键退第二笔；其他渠道
  * 记 error 告警 + PaymentLog 供人工（四家渠道未接真实收款，无实际资金风险）。
  */
+/** 启用渠道有 secretKey 时用渠道账号，否则由 Stripe helper 回落环境变量。 */
+async function configuredStripeKeys(): Promise<StripeKeysOverride | undefined> {
+  const channel = await getChannelRuntimeByCode("stripe");
+  return channel?.enabled && str(channel.config, "secretKey")
+    ? { secretKey: str(channel.config, "secretKey") }
+    : undefined;
+}
+
 async function refundDuplicatePayment(order: Order, duplicatePaymentId: string): Promise<void> {
   await logPayment({
     orderId: order.id,
@@ -1150,7 +1179,7 @@ async function refundDuplicatePayment(order: Order, duplicatePaymentId: string):
       await createStripeRefund(
         duplicatePaymentId,
         Number(order.total),
-        undefined,
+        await configuredStripeKeys(),
         `double-paid-${order.orderNumber}-${duplicatePaymentId}`,
       );
     } catch (err) {
@@ -1160,6 +1189,31 @@ async function refundDuplicatePayment(order: Order, duplicatePaymentId: string):
       );
     }
   }
+}
+
+/** 常规回调与 CAS 失败回读共用的二次支付判定。 */
+async function refundDifferentPaymentIfNeeded(order: Order, paymentId?: string): Promise<void> {
+  if (
+    !paymentId ||
+    !order.paymentId ||
+    paymentId === order.paymentId ||
+    !["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "REFUNDED"].includes(order.status)
+  )
+    return;
+  logger.error(
+    {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      first: order.paymentId,
+      second: paymentId,
+    },
+    "[pay] 检测到同一订单的二次支付，自动原路退回第二笔",
+  );
+  captureMessage(
+    `[pay] 订单 ${order.orderNumber} 被重复支付（${order.paymentId} / ${paymentId}），已自动退回第二笔`,
+    "error",
+  );
+  await refundDuplicatePayment(order, paymentId);
 }
 
 /**
@@ -1251,8 +1305,15 @@ export async function markOrderPaid(
       "error",
     );
     try {
-      const session = await retrieveCheckoutSession(order.paymentSessionId);
-      const piId = typeof session?.payment_intent === "string" ? session.payment_intent : null;
+      const piId =
+        paymentId ??
+        (await (async () => {
+          const session = await retrieveCheckoutSession(
+            order.paymentSessionId!,
+            await configuredStripeKeys(),
+          );
+          return typeof session?.payment_intent === "string" ? session.payment_intent : null;
+        })());
       if (piId) {
         // 幂等键（资金审计 D2）：同一取消单可能收到多个不同 event.id 的支付完成
         // 事件（或人工重放）——固定键让网关侧去重，不依赖「已退满」被动兜底
@@ -1303,29 +1364,8 @@ export async function markOrderPaid(
         "error",
       );
       await registerLatePaidRefund(order, { paymentId });
-    } else if (
-      paymentId &&
-      order.paymentId &&
-      paymentId !== order.paymentId &&
-      ["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "REFUNDED"].includes(order.status)
-    ) {
-      // 二次支付检测（资金审计 D1 收款侧）：同一订单被付了两次（并发生成多个
-      // 支付会话后各付一次）→ 多收的钱必须原路退回，否则在本系统内无解
-      // （退款申请封顶 order.total，第二笔无凭证）。
-      logger.error(
-        {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          first: order.paymentId,
-          second: paymentId,
-        },
-        "[pay] 检测到同一订单的二次支付，自动原路退回第二笔",
-      );
-      captureMessage(
-        `[pay] 订单 ${order.orderNumber} 被重复支付（${order.paymentId} / ${paymentId}），已自动退回第二笔`,
-        "error",
-      );
-      await refundDuplicatePayment(order, paymentId);
+    } else {
+      await refundDifferentPaymentIfNeeded(order, paymentId);
     }
     return order;
   }
@@ -1343,10 +1383,18 @@ export async function markOrderPaid(
     data: { status: "PAID", paidAt: new Date(), ...(paymentId ? { paymentId } : {}) },
   });
   if (claimed.count === 0) {
-    return (await prisma.order.findUnique({
+    const current = await prisma.order.findUnique({
       where: { orderNumber },
       include: { items: true },
-    }))!;
+    });
+    // 两个不同 PI 都在旧快照上进入时，CAS 失败者也必须按最新订单状态处理，
+    // 不能因抢先回读而跳过二次支付/迟到支付退款。
+    if (current?.status === "CANCELLED") {
+      if (paymentId) await registerLatePaidRefund(current, { paymentId });
+    } else if (current) {
+      await refundDifferentPaymentIfNeeded(current, paymentId);
+    }
+    return current!;
   }
 
   // 资金流水：支付成功（webhook / mock / 对账补记共用此函数）
@@ -2111,11 +2159,7 @@ export async function processRefundOutboxItem(refundId: string): Promise<RefundE
       }
       gatewayRefundId = `offline_${refund.id}`;
     } else if (providerKey === "stripe" && order.paymentId) {
-      const stripeChannel = await getChannelRuntimeByCode("stripe");
-      const keys =
-        stripeChannel?.enabled && str(stripeChannel.config, "secretKey")
-          ? { secretKey: str(stripeChannel.config, "secretKey") }
-          : undefined;
+      const keys = await configuredStripeKeys();
       const result = await createStripeRefund(
         order.paymentId,
         Number(refund.amount),
@@ -2214,15 +2258,16 @@ export async function processRefundOutboxItem(refundId: string): Promise<RefundE
       statusTextEn: "Refund completed (partial)",
       amount: `${order.currency} ${Number(refund.amount).toFixed(2)}`,
     });
+    // 部分退款的流水在此记录；整单终态由 markOrderRefundedByGateway 统一写，避免重复
+    void logPayment({
+      orderId: order.id,
+      provider: providerKey,
+      event: "refunded",
+      amount: Number(refund.amount),
+      gatewayId: gatewayRefundId,
+      payload: { refundId, idempotencyKey: refund.idempotencyKey },
+    });
   }
-  void logPayment({
-    orderId: order.id,
-    provider: providerKey,
-    event: "refunded",
-    amount: Number(refund.amount),
-    gatewayId: gatewayRefundId,
-    payload: { refundId, idempotencyKey: refund.idempotencyKey },
-  });
   return { state: "SUCCEEDED", refundId, gatewayRefundId };
 }
 
@@ -2358,7 +2403,7 @@ export async function markOrderRefundedByGateway(
     // 货已出库（SHIPPED/DELIVERED）时**不得回补**——未收到退货就回补库存会让已卖出
     // 的货被再次售出（真超卖）。仅未发货（待支付/已付/处理中）的整单退款回补；
     // 已发货场景需走退货入库流程后由后台手工调整库存。
-    const shouldRestock = ["PENDING_PAYMENT", "PAID", "PROCESSING"].includes(order.status);
+    const shouldRestock = ["PENDING_PAYMENT", "PAID", "PROCESSING"].includes(fresh.status);
     const productIds = shouldRestock
       ? [...new Set(order.items.map((i) => i.productId).filter((v): v is string => !!v))].sort()
       : [];
@@ -2447,22 +2492,25 @@ export async function markOrderRefundedByGateway(
     return tx.order.findUnique({ where: { id: order.id }, include: { items: true } });
   });
 
-  void logPayment({
-    orderId: order.id,
-    provider: "stripe",
-    event: "refunded",
-    amount: Number(order.total),
-    gatewayId: gatewayRefundId ?? null,
-    payload: { source: "stripe_webhook" },
-  });
+  // 只有真正推进了订单状态才写资金流水/审计（didTransition=false 的并发重放不重复记账）
+  if (didTransition) {
+    void logPayment({
+      orderId: order.id,
+      provider: "stripe",
+      event: "refunded",
+      amount: Number(order.total),
+      gatewayId: gatewayRefundId ?? null,
+      payload: { source: "stripe_webhook" },
+    });
 
-  await audit({
-    userId: order.userId,
-    action: "ORDER_REFUND_BY_GATEWAY",
-    entity: "Order",
-    entityId: order.id,
-    meta: { orderNumber: order.orderNumber, gatewayRefundId },
-  });
+    await audit({
+      userId: order.userId,
+      action: "ORDER_REFUND_BY_GATEWAY",
+      entity: "Order",
+      entityId: order.id,
+      meta: { orderNumber: order.orderNumber, gatewayRefundId },
+    });
+  }
 
   // 分销（隔离模块）：网关退款 → 佣金冲正
   await distributionBridge.onOrderRefunded(order.id);

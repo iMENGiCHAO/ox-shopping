@@ -133,7 +133,7 @@ export const POST = apiHandler(async (req) => {
       // SKU 矩阵：组合粒度库存（非空时前台只列真实组合）；商品级 stock = Σ 变体
       ...(input.variants && input.variants.length > 0
         ? {
-            stock: input.variants.reduce((sum, v) => sum + v.stock, 0),
+            stock: input.variants.reduce((sum, v) => sum + (v.isActive ? v.stock : 0), 0),
             variants: {
               create: input.variants.map((v) => ({
                 attributes: v.attributes as unknown as Prisma.InputJsonValue,

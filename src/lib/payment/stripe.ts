@@ -66,6 +66,8 @@ export interface CheckoutOrderInfo {
    * 「查看订单」会因为没有令牌而 404。
    */
   accessToken?: string | null;
+  /** 上一个网关 Session；初次创建为 null，过期轮换时用于派生新幂等键。 */
+  previousSessionId?: string | null;
 }
 
 /** 创建 Stripe Checkout Session，返回跳转 URL 与会话 ID（用于掉单对账） */
@@ -107,30 +109,35 @@ export async function createCheckoutSession(
      这里把会话有效期压到订单窗口（Stripe 要求 ≥30 分钟，故至少 31 分钟留出安全边）。 */
   const sessionExpiresAt = Math.floor(Date.now() / 1000) + Math.max(ORDER_EXPIRE_SECONDS, 1860);
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    customer_email: order.customerEmail,
-    expires_at: sessionExpiresAt,
-    line_items: items.map((item) => ({
-      price_data: {
-        currency: order.currency.toLowerCase(),
-        unit_amount: toCents(item.price),
-        product_data: {
-          name: item.name,
-          ...(item.image ? { images: [item.image] } : {}),
+  // 并发初次创建共用 initial；旧 Session 过期后显式轮换，避免重放已过期会话。
+  const idempotencyKey = `checkout-${order.orderNumber}-${order.previousSessionId ?? "initial"}`;
+  const session = await stripe.checkout.sessions.create(
+    {
+      mode: "payment",
+      customer_email: order.customerEmail,
+      expires_at: sessionExpiresAt,
+      line_items: items.map((item) => ({
+        price_data: {
+          currency: order.currency.toLowerCase(),
+          unit_amount: toCents(item.price),
+          product_data: {
+            name: item.name,
+            ...(item.image ? { images: [item.image] } : {}),
+          },
         },
+        quantity: item.quantity,
+      })),
+      metadata: {
+        orderNumber: order.orderNumber,
       },
-      quantity: item.quantity,
-    })),
-    metadata: {
-      orderNumber: order.orderNumber,
+      payment_intent_data: {
+        metadata: { orderNumber: order.orderNumber },
+      },
+      success_url: `${env.SITE_URL}/checkout/result?orderNumber=${order.orderNumber}&status=success${tokenSuffix}`,
+      cancel_url: `${env.SITE_URL}/checkout/result?orderNumber=${order.orderNumber}&status=cancelled${tokenSuffix}`,
     },
-    payment_intent_data: {
-      metadata: { orderNumber: order.orderNumber },
-    },
-    success_url: `${env.SITE_URL}/checkout/result?orderNumber=${order.orderNumber}&status=success${tokenSuffix}`,
-    cancel_url: `${env.SITE_URL}/checkout/result?orderNumber=${order.orderNumber}&status=cancelled${tokenSuffix}`,
-  });
+    { idempotencyKey },
+  );
 
   if (!session.url) throw new Error("Stripe 未返回 Checkout URL");
   return { url: session.url, sessionId: session.id };

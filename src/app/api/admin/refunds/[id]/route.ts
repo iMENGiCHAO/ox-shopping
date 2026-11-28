@@ -91,16 +91,9 @@ export const PUT = apiHandler(async (req, ctx) => {
         ? "退款失败，待重试"
         : "退款处理中";
 
-    if (succeeded) {
-      void logPayment({
-        orderId: refund.orderId,
-        provider: refundProviderKey,
-        event: "refunded",
-        amount: Number(refund.amount),
-        gatewayId: result.gatewayRefundId,
-        payload: { refundId: refund.id, idempotencyKey: refund.idempotencyKey },
-      });
-    } else {
+    // 资金流水由 service 层（processRefundOutboxItem / markOrderRefundedByGateway）统一写，
+    // 路由层不再重复记 refunded（商业审计 Warning：整单退款曾出现 3 条重复 PaymentLog）。
+    if (!succeeded) {
       logger.error(
         {
           refundId: refund.id,

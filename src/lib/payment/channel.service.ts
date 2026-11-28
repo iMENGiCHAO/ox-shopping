@@ -179,6 +179,27 @@ export async function listAdminChannels() {
   });
 }
 
+/** 所有 enabled=true 写入共用同一守卫，避免 upsert 绕过状态切换接口。 */
+function assertChannelCanBeEnabled(runtime: PaymentChannelRuntime): void {
+  const provider = getProvider(runtime.provider);
+  if (!provider.isConfigured(runtime.config)) {
+    throw badRequest(
+      "Configure this channel before enabling it — an unconfigured channel cannot accept payments",
+    );
+  }
+  if (runtime.provider === "stripe" && !(provider.isReady?.(runtime.config) ?? false)) {
+    throw badRequest(
+      "Stripe requires both secretKey and webhookSecret before it can be enabled for payments",
+    );
+  }
+  // 生产环境守卫：mock 渠道（免费下单）不允许在生产启用。
+  if ((runtime.provider === "mock" || runtime.code === "mock") && !mockPaymentAllowedInProd) {
+    throw badRequest(
+      "Mock payment cannot be enabled in production — configure a real gateway (e.g. Stripe) instead, or set ALLOW_MOCK_PAYMENT_IN_PROD=true for demo environments",
+    );
+  }
+}
+
 /** 新增/编辑渠道；secret 字段空值或掩码 = 保留旧值（避免误覆盖密钥），并加密落库 */
 export async function upsertChannel(input: {
   id?: string;
@@ -214,6 +235,18 @@ export async function upsertChannel(input: {
     }
   }
 
+  if (input.enabled) {
+    assertChannelCanBeEnabled({
+      id: input.id ?? "",
+      code: input.code,
+      name: input.name,
+      provider: input.provider,
+      enabled: true,
+      sortOrder: input.sortOrder,
+      config: next,
+    });
+  }
+
   const blob = encryptChannelConfig(next);
   const row = input.id
     ? await prisma.paymentChannel.update({
@@ -245,20 +278,7 @@ export async function setChannelEnabled(id: string, enabled: boolean): Promise<v
   if (enabled) {
     const channel = await prisma.paymentChannel.findUnique({ where: { id } });
     if (!channel) throw notFound("Payment channel not found");
-    const runtime = toRuntime(channel);
-    const provider = getProvider(runtime.provider);
-    if (!provider.isConfigured(runtime.config)) {
-      throw badRequest(
-        "Configure this channel before enabling it — an unconfigured channel cannot accept payments",
-      );
-    }
-    // 生产环境守卫：mock 渠道（免费下单）不允许在生产启用——
-    // 防止「后台一键启用 → 所有订单免费」。本地演示与测试不受影响。
-    if (runtime.code === "mock" && !mockPaymentAllowedInProd) {
-      throw badRequest(
-        "Mock payment cannot be enabled in production — configure a real gateway (e.g. Stripe) instead, or set ALLOW_MOCK_PAYMENT_IN_PROD=true for demo environments",
-      );
-    }
+    assertChannelCanBeEnabled(toRuntime(channel));
   }
   const updated = await prisma.paymentChannel.updateMany({
     where: { id },

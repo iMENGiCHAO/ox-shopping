@@ -15,6 +15,9 @@ describe("shop.x.com alignment (user final reference)", () => {
     const page = readSrc("src/app/(shop)/page.tsx");
     expect(page).not.toContain("EditorialHome");
     expect(page).toContain("All Products");
+    expect(page).toContain('className="grid grid-cols-2"');
+    expect(page).toContain('variant="home"');
+    expect(page).toContain("Shop All");
     const home = path.join(root, "src/components/shop/editorial-home.tsx");
     expect(existsSync(home)).toBe(false);
   });
@@ -33,6 +36,12 @@ describe("shop.x.com alignment (user final reference)", () => {
   it("product cards lose the brutalist border class", () => {
     const card = readSrc("src/components/shop/product-card.tsx");
     expect(card).not.toContain("editorial-product-card");
+  });
+
+  it("uses licensed photography instead of pale demo cards for collections", () => {
+    const collections = readSrc("prisma/demo-collections.ts");
+    expect(collections).not.toContain("/images/demo/");
+    expect(collections).toContain("/images/editorial/");
   });
 
   it("restores real product photography with demo-tile fallback", () => {

@@ -36,14 +36,7 @@ export const GET = apiHandler(async (req) => {
     prisma.order.count({ where }),
   ]);
 
-  // 拉取后批量标记 isUnread=false（admin 看到就视为已读）
-  const visibleIds = rows.map((r) => r.id);
-  if (visibleIds.length > 0) {
-    await prisma.order.updateMany({
-      where: { id: { in: visibleIds }, isUnread: true },
-      data: { isUnread: false },
-    });
-  }
+  // GET 保持纯读：isUnread 只能由显式、带 CSRF 校验的 mutation 修改。
 
   // 管理端专用端点：带上内部备注（adminNote 在 serializeOrder 里默认剥离，
   // 因为该函数同时服务顾客侧接口——这里显式开启，详情抽屉才能读写内部备注）

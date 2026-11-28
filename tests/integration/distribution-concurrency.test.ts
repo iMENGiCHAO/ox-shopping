@@ -39,6 +39,7 @@ async function makePendingCommission(userId: string, orderNo: string) {
       orderNumber: orderNo,
       userId,
       status: "PAID",
+      paidAt: new Date(),
       subtotal: 100,
       total: 100,
       currency: "CNY",

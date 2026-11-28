@@ -6,6 +6,7 @@ import { MAX_PRESALE_QTY } from "@/lib/inventory";
 import { pickName, type Lang } from "@/lib/shop-i18n";
 import { badRequest, notFound } from "@/lib/errors";
 import type { SpecSelection } from "@/components/shop/types";
+import { parseSpecStock } from "@/server/services/spec-stock";
 import {
   effectiveUnitPrice,
   parseVariantAttributes,
@@ -81,6 +82,22 @@ export function assertValidSpecs(
   }
 }
 
+/** specStock 启用时，每个被追踪维度都必须有且只有一个有效选择。 */
+export function assertCompleteSpecStockSelection(
+  specStockRaw: unknown,
+  attributes?: SpecSelection[] | null,
+): void {
+  const tracked = parseSpecStock(specStockRaw);
+  const selected = attributes ?? [];
+  for (const [group, values] of Object.entries(tracked)) {
+    if (Object.keys(values).length === 0) continue;
+    const matches = selected.filter((s) => s.name.trim() === group);
+    if (matches.length !== 1 || !Object.prototype.hasOwnProperty.call(values, matches[0]!.value)) {
+      throw badRequest(`Please select a complete option combination (${group})`);
+    }
+  }
+}
+
 /**
  * 该规格组合的**可售库存**（判断库存必须先过这一步；大爷 2026-09-29 全链路统一）：
  * - 变体模式（variants 非空，父组×子组组合粒度）→ 按签名定位所选组合：
@@ -105,19 +122,20 @@ export function specAvailableQuantity(
   const map = raw as Record<string, unknown>;
   const specs = Array.isArray(attributes) ? attributes : [];
   if (specs.length === 0) return product.stock;
+  let available = product.stock;
   for (const s of specs) {
     const group = map[s.name];
     if (group && typeof group === "object") {
       const v = (group as Record<string, unknown>)[s.value];
-      const n = typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN;
-      if (Number.isFinite(n)) return Math.max(0, n);
-      // 组存在但该规格值没有库存记录 → 已售罄
-      return 0;
+      const n =
+        typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN;
+      if (!Number.isFinite(n)) return 0;
+      // 所有被追踪维度都是上限；任一维售罄即组合不可购。
+      available = Math.min(available, Math.max(0, n));
     }
-    // 组不存在（specStock 结构不含该维度）→ 回落总库存
-    return product.stock;
+    // 未追踪组不额外限制，继续检查其余所选维度。
   }
-  return product.stock;
+  return available;
 }
 
 /** 批量取一组商品的 active 变体（组合粒度库存真相），Map 缺项 = 无变体 */
@@ -215,7 +233,8 @@ export async function addToCart(
   attributes?: SpecSelection[],
 ): Promise<void> {
   const product = await prisma.product.findUnique({ where: { id: productId } });
-  if (!product || product.status !== "ACTIVE") throw notFound("Product not found or no longer available");
+  if (!product || product.status !== "ACTIVE")
+    throw notFound("Product not found or no longer available");
   assertValidSpecs(product.attributes, attributes);
 
   const key = specKey(attributes);
@@ -242,10 +261,22 @@ export async function addToCart(
   }
 
   if (existing) {
-    await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: newQuantity } });
+    // 原子增量 + 条件封顶：读-改-写在双击/并发下会丢增量（商业审计 Nitpick）。
+    // 仅当当前数量仍放得下时才 increment；放不下则钳到上限，绝不超 MAX。
+    const bumped = await prisma.cartItem.updateMany({
+      where: { id: existing.id, quantity: { lte: MAX_CART_ITEM_QUANTITY - quantity } },
+      data: { quantity: { increment: quantity } },
+    });
+    if (bumped.count === 0) {
+      await prisma.cartItem.update({
+        where: { id: existing.id },
+        data: { quantity: MAX_CART_ITEM_QUANTITY },
+      });
+    }
   } else {
     const count = await prisma.cartItem.count({ where: { userId } });
-    if (count >= MAX_CART_ITEMS) throw badRequest(`Your Shopping Bag can hold at most ${MAX_CART_ITEMS} different items`);
+    if (count >= MAX_CART_ITEMS)
+      throw badRequest(`Your Shopping Bag can hold at most ${MAX_CART_ITEMS} different items`);
     await prisma.cartItem.create({
       data: {
         userId,
@@ -305,7 +336,9 @@ export async function mergeLocalCart(userId: string, local: LocalCartLine[]): Pr
     loadActiveVariants(productIds),
   ]);
   // 同时携带 stock 与 isPresale，预售 stock=0 仍允许加购
-  const productInfo = new Map(products.map((p) => [p.id, { stock: p.stock, isPresale: p.isPresale }]));
+  const productInfo = new Map(
+    products.map((p) => [p.id, { stock: p.stock, isPresale: p.isPresale }]),
+  );
 
   for (const line of local) {
     const info = productInfo.get(line.productId);
@@ -335,7 +368,14 @@ export async function mergeLocalCart(userId: string, local: LocalCartLine[]): Pr
       : Math.min(MAX_CART_ITEM_QUANTITY, stockCap);
     const merged = Math.min((existing?.quantity ?? 0) + line.quantity, cap);
     if (existing) {
-      await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: merged } });
+      // 与 addToCart 同款原子增量+封顶：避免登录合并与其他并发加购相互覆盖
+      const bumped = await prisma.cartItem.updateMany({
+        where: { id: existing.id, quantity: { lte: cap - line.quantity } },
+        data: { quantity: { increment: line.quantity } },
+      });
+      if (bumped.count === 0) {
+        await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: cap } });
+      }
     } else {
       await prisma.cartItem.create({
         data: {

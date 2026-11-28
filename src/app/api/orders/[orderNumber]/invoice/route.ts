@@ -16,7 +16,9 @@ export const GET = apiHandler(async (req, ctx) => {
   const orderNumber = routeParam(ctx.params.orderNumber);
   const { order, user } = await requireOrderAccess(req, orderNumber);
 
-  if (!DOWNLOADABLE.includes(order.status)) throw badRequest("Order has not been paid");
+  if (!DOWNLOADABLE.includes(order.status) || (order.isCashOnDelivery && !order.paidAt)) {
+    throw badRequest("Order has not been paid");
+  }
 
   // 发票语言跟随当前站点语言；抬头品牌名取后台「站点设置 → 站点名称」
   const [lang, settings] = await Promise.all([getLang(), getSiteSettings()]);
@@ -29,7 +31,7 @@ export const GET = apiHandler(async (req, ctx) => {
     shippingFee: Number(order.shippingFee),
     tax: Number(order.tax),
     discount: Number(order.discount),
-    total: Number(order.total),
+    total: Number(order.total) + (order.isCashOnDelivery ? Number(order.codFee ?? 0) : 0),
     // 发票抬头：登录单用账号信息，游客单用订单收货人 + 联系邮箱
     customerName: user?.name ?? orderContact(order).name,
     customerEmail: user?.email ?? orderContact(order).email,
@@ -42,6 +44,8 @@ export const GET = apiHandler(async (req, ctx) => {
       city?: string;
       district?: string;
       detail?: string;
+      country?: string;
+      postalCode?: string;
     } | null,
     items: order.items.map((i) => ({
       productName: i.productName,

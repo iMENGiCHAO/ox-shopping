@@ -6,6 +6,7 @@ import { routeParam } from "@/app/api/_lib/params";
 import { rateLimited } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
+import { serializeOrder } from "@/server/serializers";
 
 export const runtime = "nodejs";
 
@@ -51,7 +52,7 @@ export const POST = apiHandler(async (req, ctx) => {
     req,
   });
 
-  return json({ order: updated });
+  return json({ order: serializeOrder(updated, { includeInternal: true }) });
 });
 
 export const DELETE = apiHandler(async (req, ctx) => {
@@ -81,5 +82,5 @@ export const DELETE = apiHandler(async (req, ctx) => {
     req,
   });
 
-  return json({ order: updated });
+  return json({ order: serializeOrder(updated, { includeInternal: true }) });
 });

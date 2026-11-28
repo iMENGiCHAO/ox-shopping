@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # 交付分支也必须经过同一套 CI；否则本地验证后推送，GitHub 不会自动复验。
+    branches: [main, editorial-luxury-ui]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

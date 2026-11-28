@@ -8,23 +8,17 @@ import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p: string) => readFileSync(path.join(root, p), "utf8");
 
-describe("editorial product presentation (Task 3)", () => {
-  it("renders the real product count and the category description on collection listing", () => {
-    const src = read("src/components/shop/collection-listing.tsx").replace(/\s+/g, " ");
-    expect(src).toMatch(/"\{count\} products"/);
-    expect(src).toContain("plp-meta");
-    expect(src).toContain("description");
+describe("shop.x.com product presentation", () => {
+  it("keeps the collection grid free of editorial meta blocks", () => {
+    const src = read("src/components/shop/collection-listing.tsx");
+    expect(src).not.toContain("plp-meta");
+    expect(src).toContain("<ProductGrid>");
   });
 
   it("leaves PLP/PDP titles on the native shop.x.com typography", () => {
     const css = read("src/app/editorial.css");
     expect(css).not.toContain(".plp-shell h1");
     expect(css).not.toContain(".pdp-shell h1");
-  });
-
-  it("registers the zh translation for the product count line", () => {
-    const dict = read("src/lib/shop-i18n.ts");
-    expect(dict).toContain('"{count} products"');
   });
 
   it("keeps editorial imagery out of product cards so SKU photography stays honest", () => {
