@@ -124,6 +124,7 @@ async function seedCategories() {
         description: cat.description,
         image: cat.image,
         cardImage: cat.cardImage ?? null,
+        bannerImage: cat.bannerImage ?? null,
         sortOrder: cat.sortOrder,
         homeSortOrder: cat.homeSortOrder ?? null,
       },
