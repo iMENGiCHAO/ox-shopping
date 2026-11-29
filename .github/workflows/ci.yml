@@ -18,7 +18,7 @@ env:
 jobs:
   lint-typecheck:
     name: Lint & Typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,7 +38,7 @@ jobs:
 
   audit:
     name: Dependency Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,7 +57,7 @@ jobs:
 
   migration-gate:
     name: Empty DB Migration Gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -124,7 +124,7 @@ jobs:
     # 不可恢复的备份等于没有备份。本 job 在真实 Postgres 上跑完整
     # dump → 建临时库 → restore → 表数/关键表校验 → 清理。
     name: Backup Restore Drill
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [migration-gate]
     timeout-minutes: 15
     services:
@@ -164,7 +164,7 @@ jobs:
 
   test:
     name: Unit & Integration Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -210,7 +210,7 @@ jobs:
 
   build:
     name: Production Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -228,7 +228,7 @@ jobs:
 
   e2e:
     name: Playwright E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [test]
     # e2e 与 test 两个 job 各有独立 PG 服务容器，同名 ecommerce_test 互不冲突。
     # 库名必须与 workflow 级 DATABASE_URL、下方 .env 三者一致：
@@ -277,7 +277,7 @@ jobs:
 
   docker-smoke:
     name: Final Docker Build & Start Smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [lint-typecheck, audit, migration-gate, test, build, e2e]
     services:
       postgres:
@@ -331,7 +331,7 @@ jobs:
     # depends_on 健康门 / minio 初始化 / db-backup sidecar）。这里跑完整的
     # scripts/smoke-compose.sh：构建→起栈→迁移→种子→健康→关键页→后台登录→日志无 ERROR。
     name: Docker Compose Full-Stack Smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [docker-smoke]
     timeout-minutes: 30
     steps:

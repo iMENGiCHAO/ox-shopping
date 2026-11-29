@@ -127,6 +127,8 @@ describe("backup restore drill database safety", () => {
     expect(workflow).toContain("poppler-utils");
     expect(workflow).toContain("postgres:16-alpine");
     expect(workflow).toContain("docker run --rm --network host");
+    expect(workflow).toContain("runs-on: ubuntu-24.04");
+    expect(workflow).not.toContain("runs-on: ubuntu-latest");
     expect(workflow).toContain('DROP INDEX "categories_active_home_slot_key"');
     expect(workflow).toContain('DROP CONSTRAINT "categories_home_sort_order_check"');
   });
