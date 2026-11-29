@@ -125,9 +125,8 @@ describe("backup restore drill database safety", () => {
   it("pins CI PDF and PostgreSQL client dependencies", () => {
     const workflow = readFileSync(path.join(projectRoot, ".github/workflows/ci.yml"), "utf8");
     expect(workflow).toContain("poppler-utils");
-    expect(workflow).toContain("postgresql-client-16");
-    expect(workflow).toContain("/usr/lib/postgresql/16/bin/pg_dump");
-    expect(workflow).toContain("/usr/lib/postgresql/16/bin/pg_restore");
+    expect(workflow).toContain("postgres:16-alpine");
+    expect(workflow).toContain("docker run --rm --network host");
     expect(workflow).toContain('DROP INDEX "categories_active_home_slot_key"');
     expect(workflow).toContain('DROP CONSTRAINT "categories_home_sort_order_check"');
   });

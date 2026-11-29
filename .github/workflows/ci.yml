@@ -143,9 +143,6 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://ecommerce:ecommerce@localhost:5432/ecommerce_drill?schema=public
-      PG_DUMP: /usr/lib/postgresql/16/bin/pg_dump
-      PG_RESTORE: /usr/lib/postgresql/16/bin/pg_restore
-      PSQL: /usr/lib/postgresql/16/bin/psql
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -154,12 +151,16 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
-      - name: 安装与 PostgreSQL 服务同大版本的客户端
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - name: 建表（空库跑全量迁移）
         run: npx prisma migrate deploy
       - name: 备份可恢复性演练
-        run: bash scripts/backup-restore-drill.sh
+        # 不依赖 runner apt 源：同一官方 PG16 镜像提供客户端，避免高版本参数不兼容。
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL \
+            -v "$PWD:/workspace" -w /workspace \
+            postgres:16-alpine \
+            sh -c 'apk add --no-cache bash python3 >/dev/null && bash scripts/backup-restore-drill.sh'
 
   test:
     name: Unit & Integration Tests
