@@ -79,8 +79,12 @@ PSQL="$(command -v -- "${PSQL:-psql}" 2>/dev/null || true)"
 # 版本预检：dump/restore 与服务器必须同大版本。高版本 dump 可能写入服务器
 # 不认识的会话参数（例如 PG18 transaction_timeout 恢复到 PG16 会失败）。
 SRV_VER=$("$PSQL" -tAc "SHOW server_version" "$SRC_URL" | tr -d ' ' | cut -d. -f1)
-CLI_VER=$("$PG_DUMP" --version | grep -oE '[0-9]+' | head -1)
-RESTORE_VER=$("$PG_RESTORE" --version | grep -oE '[0-9]+' | head -1)
+CLI_VERSION_OUTPUT=$("$PG_DUMP" --version)
+CLI_VER=${CLI_VERSION_OUTPUT##* }
+CLI_VER=${CLI_VER%%.*}
+RESTORE_VERSION_OUTPUT=$("$PG_RESTORE" --version)
+RESTORE_VER=${RESTORE_VERSION_OUTPUT##* }
+RESTORE_VER=${RESTORE_VER%%.*}
 [ "${CLI_VER:-0}" -eq "${SRV_VER:-0}" ] || fail "pg_dump 大版本($CLI_VER)与服务端($SRV_VER)不一致 —— 请设置匹配版本的 PG_DUMP"
 [ "${RESTORE_VER:-0}" -eq "${SRV_VER:-0}" ] || fail "pg_restore 大版本($RESTORE_VER)与服务端($SRV_VER)不一致 —— 请设置匹配版本的 PG_RESTORE"
 

@@ -27,6 +27,9 @@ function makeHarness() {
 printf 'pg_dump %s\n' "$*" >> "$FAKE_LOG"
 if [[ "\${1:-}" == "--version" ]]; then
   printf 'pg_dump (PostgreSQL) %s\n' "\${FAKE_DUMP_VERSION:-16.1}"
+  if [[ "\${FAKE_MULTI_VERSION:-0}" == "1" ]]; then
+    printf 'pg_dump (PostgreSQL) %s\n' "\${FAKE_DUMP_VERSION:-16.1}"
+  fi
   exit 0
 fi
 if [[ "\${FAKE_DUMP_FAIL:-0}" == "1" ]]; then exit 1; fi
@@ -85,6 +88,17 @@ afterEach(() => {
 });
 
 describe("backup restore drill database safety", () => {
+  it("does not use a SIGPIPE-prone version parser pipeline", () => {
+    const script = readFileSync(path.join(projectRoot, "scripts/backup-restore-drill.sh"), "utf8");
+    expect(script).not.toContain("| head -1");
+  });
+
+  it("does not abort on multi-line client version output under pipefail", () => {
+    const h = makeHarness();
+    const result = h.run({ FAKE_MULTI_VERSION: "1" });
+    expect(result.status).toBe(0);
+  });
+
   it("strips Prisma-only URL parameters while preserving native libpq options", () => {
     const h = makeHarness();
     const result = h.run({
