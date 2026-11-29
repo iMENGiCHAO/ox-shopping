@@ -29,6 +29,7 @@ export const GET = apiHandler(async (req, ctx) => {
     currency: order.currency,
     subtotal: Number(order.subtotal),
     shippingFee: Number(order.shippingFee),
+    codFee: order.isCashOnDelivery ? Number(order.codFee ?? 0) : 0,
     tax: Number(order.tax),
     discount: Number(order.discount),
     total: Number(order.total) + (order.isCashOnDelivery ? Number(order.codFee ?? 0) : 0),

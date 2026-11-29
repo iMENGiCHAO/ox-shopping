@@ -76,10 +76,13 @@ describe("admin order export filters", () => {
         contactEmail: user.email,
         status: "PAID",
         subtotal: 10,
-        shippingFee: 0,
-        tax: 0,
-        discount: 0,
+        shippingFee: 1,
+        tax: 0.5,
+        discount: 1.5,
         total: 10,
+        couponCode: "SAVE",
+        isCashOnDelivery: true,
+        codFee: 2,
         currency: "USD",
         exchangeRate: 1,
         addressSnapshot: { recipientName: "Export Test" },
@@ -110,13 +113,16 @@ describe("admin order export filters", () => {
     const { jar } = await login("admin@example.com", "Admin@123456");
     const { GET } = await import("@/app/api/admin/orders/export/route");
     const response = await callApi(GET, { cookies: cookiesOf(jar) });
-    const lines = (await response.text())
+    const csv = await response.text();
+    const lines = csv
       .trim()
       .split("\n")
       .filter((line) => line.includes(order.orderNumber));
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain(",USD,10,0,");
+    expect(lines[0]).toContain(",USD,10,1,10,0.5,1.5,SAVE,2,");
     expect(lines[1]).not.toContain("10.00");
+    expect(lines[1]).toContain(",,,,,,,,");
+    expect(csv.split("\n")[0]).toContain("小计,税额,折扣,优惠券,COD费用");
     await prisma.order.delete({ where: { id: order.id } });
   });
 });

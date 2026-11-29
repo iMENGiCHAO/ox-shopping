@@ -103,8 +103,8 @@ const categoryFormSchema = z
       .optional()
       .or(z.literal(""))
       .refine(
-        (v) => v === "" || v === undefined || (/^\d+$/.test(v) && Number(v) >= 1),
-        "首页次序须为 ≥1 的整数，留空表示不上首页",
+        (v) => v === "" || v === undefined || v === "1" || v === "2",
+        "首页次序仅支持 1(左)或 2(右)，留空表示不上首页",
       ),
     isActive: z.boolean().default(true),
   })
@@ -206,7 +206,7 @@ export default function AdminCategoriesPage() {
       cardImage: editing?.cardImage ?? "",
       parentId: editing?.parentId ?? "",
       sortOrder: String(editing?.sortOrder ?? 0),
-      homeSortOrder: editing?.homeSortOrder != null ? String(editing.homeSortOrder) : "",
+      homeSortOrder: editing?.homeSortOrder === 1 ? "1" : editing?.homeSortOrder === 2 ? "2" : "",
       isActive: editing?.isActive ?? true,
     });
   }, [formOpen, editing, form]);

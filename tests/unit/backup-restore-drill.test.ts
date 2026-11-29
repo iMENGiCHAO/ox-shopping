@@ -1,12 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -33,7 +26,7 @@ function makeHarness() {
     `#!/usr/bin/env bash
 printf 'pg_dump %s\n' "$*" >> "$FAKE_LOG"
 if [[ "\${1:-}" == "--version" ]]; then
-  printf 'pg_dump (PostgreSQL) 16.1\n'
+  printf 'pg_dump (PostgreSQL) %s\n' "\${FAKE_DUMP_VERSION:-16.1}"
   exit 0
 fi
 if [[ "\${FAKE_DUMP_FAIL:-0}" == "1" ]]; then exit 1; fi
@@ -48,6 +41,10 @@ printf 'fake dump' > "$out"
     "pg_restore",
     `#!/usr/bin/env bash
 printf 'pg_restore %s\n' "$*" >> "$FAKE_LOG"
+if [[ "\${1:-}" == "--version" ]]; then
+  printf 'pg_restore (PostgreSQL) %s\n' "\${FAKE_RESTORE_VERSION:-16.1}"
+  exit 0
+fi
 exit "\${FAKE_RESTORE_FAIL:-0}"
 `,
   );
@@ -88,6 +85,53 @@ afterEach(() => {
 });
 
 describe("backup restore drill database safety", () => {
+  it("strips Prisma-only URL parameters while preserving native libpq options", () => {
+    const h = makeHarness();
+    const result = h.run({
+      DATABASE_URL:
+        "postgresql://user:fake@127.0.0.1:5432/ecommerce?schema=public&statement_cache_size=0&pgbouncer=true&connection_limit=1&pool_timeout=0&connect_timeout=15",
+    });
+    expect(result.status).toBe(0);
+    for (const key of [
+      "schema=public",
+      "statement_cache_size",
+      "pgbouncer",
+      "connection_limit",
+      "pool_timeout",
+    ]) {
+      expect(h.log()).not.toContain(key);
+    }
+    expect(h.log()).toContain("connect_timeout=15");
+  });
+
+  it("rejects a newer dump client major instead of producing an incompatible restore", () => {
+    const h = makeHarness();
+    const result = h.run({ FAKE_DUMP_VERSION: "18.1" });
+    expect(result.status).not.toBe(0);
+    expect(h.log()).not.toContain("CREATE DATABASE");
+  });
+
+  it("honors explicit version-matched PostgreSQL client executables", () => {
+    const h = makeHarness();
+    const result = h.run({
+      PG_DUMP: "/definitely/missing/pg_dump",
+      PG_RESTORE: "/definitely/missing/pg_restore",
+      PSQL: "/definitely/missing/psql",
+    });
+    expect(result.status).not.toBe(0);
+    expect(h.log()).not.toContain("pg_dump --format=custom");
+  });
+
+  it("pins CI PDF and PostgreSQL client dependencies", () => {
+    const workflow = readFileSync(path.join(projectRoot, ".github/workflows/ci.yml"), "utf8");
+    expect(workflow).toContain("poppler-utils");
+    expect(workflow).toContain("postgresql-client-16");
+    expect(workflow).toContain("/usr/lib/postgresql/16/bin/pg_dump");
+    expect(workflow).toContain("/usr/lib/postgresql/16/bin/pg_restore");
+    expect(workflow).toContain('DROP INDEX "categories_active_home_slot_key"');
+    expect(workflow).toContain('DROP CONSTRAINT "categories_home_sort_order_check"');
+  });
+
   it("generates a different random temporary database for each run", () => {
     const h = makeHarness();
     expect(h.run().status).toBe(0);

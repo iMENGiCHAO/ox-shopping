@@ -45,6 +45,7 @@
     "qa:lang": "node scripts/qa/qa-lang.mjs",
     "qa:sweep": "node scripts/qa/qa-sweep.mjs",
     "qa:layout": "node scripts/qa/qa-layout.mjs",
+    "qa:reference": "node scripts/qa/qa-reference-assets.mjs",
     "qa:probe": "node scripts/qa/qa-probe-geometry.mjs",
     "qa:static": "npm run qa:hardcode && npm run qa:error-lang && npm run qa:links:static",
     "verify": "npm run typecheck && npm run qa:static && npm run test:unit",

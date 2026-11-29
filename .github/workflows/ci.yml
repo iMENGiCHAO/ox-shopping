@@ -111,7 +111,7 @@ jobs:
             exit "$status"
           fi
           # Prisma schema 无法表达该部分唯一索引；迁移历史有意保留它。
-          unexpected="$(sed '/^-- DropIndex$/d; /^DROP INDEX "withdraw_records_one_inflight_per_user";$/d' "$drift" | sed '/^[[:space:]]*$/d')"
+          unexpected="$(sed '/^-- DropIndex$/d; /^DROP INDEX "withdraw_records_one_inflight_per_user";$/d; /^DROP INDEX "categories_active_home_slot_key";$/d; /^-- DropConstraint$/d; /^ALTER TABLE "categories" DROP CONSTRAINT "categories_home_sort_order_check";$/d' "$drift" | sed '/^[[:space:]]*$/d')"
           if [[ -n "$unexpected" ]]; then
             echo "检测到迁移历史与 schema 的非预期差异："
             cat "$drift"
@@ -143,6 +143,9 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://ecommerce:ecommerce@localhost:5432/ecommerce_drill?schema=public
+      PG_DUMP: /usr/lib/postgresql/16/bin/pg_dump
+      PG_RESTORE: /usr/lib/postgresql/16/bin/pg_restore
+      PSQL: /usr/lib/postgresql/16/bin/psql
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -151,6 +154,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
+      - name: 安装与 PostgreSQL 服务同大版本的客户端
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - name: 建表（空库跑全量迁移）
         run: npx prisma migrate deploy
       - name: 备份可恢复性演练
@@ -189,6 +194,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Install PDF verification tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Unit Tests
         run: npm run test:unit
       - name: Integration Tests（自动 db push + seed）

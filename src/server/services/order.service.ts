@@ -15,6 +15,7 @@ import { assertTransition, canTransition, REFUNDABLE_STATUSES } from "@/lib/orde
 import { queueMail } from "@/server/services/mail-outbox.service";
 import { audit } from "@/lib/audit";
 import { createNotification, notifyAdmins } from "@/server/services/notification.service";
+import { notifyPermanentRefundFailure } from "@/server/services/customer-notification.service";
 import { distributionBridge } from "@/server/services/distribution/bridge";
 import { logger } from "@/lib/logger";
 import { captureMessage } from "@/lib/monitoring";
@@ -115,6 +116,8 @@ export interface CreateOrderInput {
   note?: string | null;
   /** 支付渠道 code（payment_channels.code）；缺省走现有 stripe/mock 自动模式 */
   channelCode?: string | null;
+  /** Only set after a zero-total quote; rechecked against the locked total in the transaction. */
+  allowZeroTotalWithoutChannel?: boolean;
   /** 折扣码（券码）。null/空 = 不使用折扣。 */
   couponCode?: string | null;
 }
@@ -597,6 +600,9 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
     const discount = amounts.discountUsd;
     const total = amounts.totalUsd;
     if (total < 0) throw badRequest("Order total is invalid");
+    if (input.allowZeroTotalWithoutChannel && total > 0) {
+      throw badRequest("Order total changed after the zero-total quote — refresh and try again");
+    }
 
     // 多币种结算：USD 基础金额 → 用户币种。
     // ⚠️ 必须走 allocateRateAmounts（各分量独立舍入会让明细之和 ≠ 总额，差 1–2 分）。
@@ -821,8 +827,10 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
             return {
               productId: p.id,
               productName: p.name,
-              productImage: Array.isArray(p.images) ? ((p.images[0] as string) ?? null) : null,
-              sku: p.sku,
+              productImage:
+                resolvedVariants[idx]?.image ??
+                (Array.isArray(p.images) ? ((p.images[0] as string) ?? null) : null),
+              sku: resolvedVariants[idx]?.sku ?? p.sku,
               price: d(priceUser),
               quantity: item.quantity,
               // 成本价快照（USD 基准，与 price 同口径）：分销「利润分成」模式的
@@ -863,20 +871,24 @@ async function createOrderTx(input: CreateOrderInput): Promise<OrderWithItems> {
       });
     }
 
-    // 4. 从Shopping Bag移除已下单商品（游客单无购物袋，跳过）。
-    // 按 (productId, attributesKey) 逐行匹配（P2-1 商用审计）：购物车支持同商品
-    // 多规格行（唯一键含 attributesKey），只下单 S 不能把 M 行也删掉 ——
-    // 按 productId 整删会让同款其他规格被误清，需重新加购。
+    // 4. 从Shopping Bag扣除已下单数量（游客单无购物袋，跳过）。
+    // 按 (productId, attributesKey) 逐行匹配，保留未下单的其他规格。
+    // 先按购买数量原子扣减，再删除数量已耗尽的行，避免部分下单清空整行。
     if (input.userId) {
-      await tx.cartItem.deleteMany({
-        where: {
+      for (const item of input.items) {
+        const lineWhere = {
           userId: input.userId,
-          OR: input.items.map((i) => ({
-            productId: i.productId,
-            attributesKey: specKey(i.attributes),
-          })),
-        },
-      });
+          productId: item.productId,
+          attributesKey: specKey(item.attributes),
+        };
+        await tx.cartItem.updateMany({
+          where: lineWhere,
+          data: { quantity: { decrement: item.quantity } },
+        });
+        await tx.cartItem.deleteMany({
+          where: { ...lineWhere, quantity: { lte: 0 } },
+        });
+      }
     }
 
     return created;
@@ -2030,6 +2042,7 @@ async function scheduleRefundRetry(
     }),
   ]);
   if (dead) {
+    await notifyPermanentRefundFailure(refundId);
     captureMessage(
       `[refund] 退款 ${refundId}（订单 ${orderId}）连续 ${REFUND_MAX_ATTEMPTS} 次重试均失败，已停止自动重试 —— 请人工处理：${message}`,
       "error",

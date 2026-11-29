@@ -37,6 +37,7 @@ export interface InvoiceCopy {
   subtotal: string;
   discount: string;
   shipping: string;
+  codFee: string;
   free: string;
   tax: string;
   total: string;
@@ -61,6 +62,7 @@ export const INVOICE_COPY: Record<InvoiceLang, InvoiceCopy> = {
     subtotal: "小计",
     discount: "折扣",
     shipping: "运费",
+    codFee: "货到付款费",
     free: "免运费",
     tax: "税费",
     total: "合计",
@@ -82,6 +84,7 @@ export const INVOICE_COPY: Record<InvoiceLang, InvoiceCopy> = {
     subtotal: "Subtotal",
     discount: "Discount",
     shipping: "Shipping",
+    codFee: "Cash on delivery fee",
     free: "Free",
     tax: "Tax",
     total: "Total",
@@ -96,9 +99,7 @@ function resolveFontPath(): string {
   if (override && fs.existsSync(override)) return override;
   if (fs.existsSync(DEFAULT_FONT_PATH)) return DEFAULT_FONT_PATH;
   // 不再静默回退 Helvetica —— 暴露问题给运维处理
-  throw new Error(
-    `中文字体未找到：${DEFAULT_FONT_PATH}（可通过 INVOICE_FONT_PATH 环境变量覆盖）`,
-  );
+  throw new Error(`中文字体未找到：${DEFAULT_FONT_PATH}（可通过 INVOICE_FONT_PATH 环境变量覆盖）`);
 }
 
 export interface InvoiceInput {
@@ -107,6 +108,8 @@ export interface InvoiceInput {
   currency: string;
   subtotal: number;
   shippingFee: number;
+  /** Additional cash collected at delivery; included in total but itemized separately. */
+  codFee?: number;
   tax: number;
   discount: number;
   total: number;
@@ -227,7 +230,13 @@ export function generateInvoicePdf(input: InvoiceInput): Promise<Buffer> {
     line(c.subtotal, formatMoney(input.subtotal, input.currency));
     if (input.discount > 0) line(c.discount, `-${formatMoney(input.discount, input.currency)}`);
     // 0 运费显示 Free（与订单页口径一致；显示 "0.00" 会让顾客误以为被收了运费占位）
-    line(c.shipping, input.shippingFee > 0 ? formatMoney(input.shippingFee, input.currency) : c.free ?? "Free");
+    line(
+      c.shipping,
+      input.shippingFee > 0 ? formatMoney(input.shippingFee, input.currency) : (c.free ?? "Free"),
+    );
+    if ((input.codFee ?? 0) > 0) {
+      line(c.codFee, formatMoney(input.codFee!, input.currency));
+    }
     if (input.tax > 0) line(c.tax, formatMoney(input.tax, input.currency));
     doc
       .moveTo(360, doc.y - 6)

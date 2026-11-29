@@ -9,6 +9,7 @@ import type { SpecSelection } from "@/components/shop/types";
 import { parseSpecStock } from "@/server/services/spec-stock";
 import {
   effectiveUnitPrice,
+  findVariant,
   parseVariantAttributes,
   variantAvailableQuantity,
   type VariantLike,
@@ -95,6 +96,26 @@ export function assertCompleteSpecStockSelection(
     if (matches.length !== 1 || !Object.prototype.hasOwnProperty.call(values, matches[0]!.value)) {
       throw badRequest(`Please select a complete option combination (${group})`);
     }
+  }
+}
+
+/** 变体模式必须命中完整 active 组合；否则回落校验 specStock 的受追踪维度。 */
+function assertCompletePurchasableSelection(
+  specStockRaw: unknown,
+  attributes: SpecSelection[] | null | undefined,
+  variants: VariantLike[],
+): void {
+  if (variants.length === 0) {
+    assertCompleteSpecStockSelection(specStockRaw, attributes);
+    return;
+  }
+  if (!attributes || attributes.length === 0) {
+    throw badRequest(
+      "Please select the available options (e.g. color/size) before adding to the bag",
+    );
+  }
+  if (!findVariant(variants, attributes)) {
+    throw badRequest("Please select a complete option combination");
   }
 }
 
@@ -236,6 +257,9 @@ export async function addToCart(
   if (!product || product.status !== "ACTIVE")
     throw notFound("Product not found or no longer available");
   assertValidSpecs(product.attributes, attributes);
+  const variants = await loadActiveVariants([productId]);
+  const activeVariants = variants.get(productId) ?? [];
+  assertCompletePurchasableSelection(product.specStock, attributes, activeVariants);
 
   const key = specKey(attributes);
 
@@ -246,16 +270,7 @@ export async function addToCart(
   const newQuantity = Math.min((existing?.quantity ?? 0) + quantity, MAX_CART_ITEM_QUANTITY);
   // 判断库存的唯一口径：组合粒度可售量（变体模式按所选组合；未配规格即总库存；
   // 预售 Infinity 不拦）——组合不存在/售罄在加购入口就拦住，不等下单才报错
-  const [variants] = await Promise.all([loadActiveVariants([productId])]);
-  // 变体商品必须选组合（P2-2 商用审计）：无规格行在变体商品上是「死行」——
-  // 可售量恒 0（组合粒度无此对象），行标缺货、阻断结账，只能删除重加；
-  // 旧版无规格游客条目合并后就会产生这种行。加购入口直接拒绝并指明原因。
-  if ((variants.get(productId)?.length ?? 0) > 0 && (!attributes || attributes.length === 0)) {
-    throw badRequest(
-      "Please select the available options (e.g. color/size) before adding to the bag",
-    );
-  }
-  const available = specAvailableQuantity(product, attributes, variants.get(productId) ?? null);
+  const available = specAvailableQuantity(product, attributes, activeVariants);
   if (!product.isPresale && newQuantity > available) {
     throw badRequest(`Not enough stock — only ${available} left`);
   }
@@ -335,15 +350,29 @@ export async function mergeLocalCart(userId: string, local: LocalCartLine[]): Pr
     // 组合的库存，而不是商品总库存 —— 否则售罄组合合并后超卖
     loadActiveVariants(productIds),
   ]);
-  // 同时携带 stock 与 isPresale，预售 stock=0 仍允许加购
-  const productInfo = new Map(
-    products.map((p) => [p.id, { stock: p.stock, isPresale: p.isPresale }]),
-  );
+  // 保留完整商品库存配置：specStock 与 active variants 都参与游客合并校验。
+  const productInfo = new Map(products.map((p) => [p.id, p]));
 
   for (const line of local) {
     const info = productInfo.get(line.productId);
     // 修复：原 `!stock` 会把预售 stock=0 误判为下架；现在按"存在"判断，下架/不存在的商品才跳过
     if (!info) continue;
+    const lineVariants = variantsByProduct.get(line.productId) ?? [];
+    try {
+      assertValidSpecs(info.attributes, line.attributes);
+      assertCompletePurchasableSelection(info.specStock, line.attributes, lineVariants);
+    } catch {
+      // 旧本地行可能缺少后来新增的必填规格；跳过该行，不阻断其余有效行合并。
+      continue;
+    }
+    const available = specAvailableQuantity(info, line.attributes, lineVariants);
+    const stockCap = Number.isFinite(available) ? available : MAX_CART_ITEM_QUANTITY;
+    // 预售不受库存上限约束，但仍受单预售商品数量上限约束。
+    const cap = info.isPresale
+      ? Math.min(MAX_CART_ITEM_QUANTITY, MAX_PRESALE_QTY)
+      : Math.min(MAX_CART_ITEM_QUANTITY, stockCap);
+    // 旧游客行可能指向售罄组合；绝不能把 0 上限强制改成 qty=1 死行。
+    if (cap <= 0) continue;
     const key = specKey(line.attributes);
     const existing = await prisma.cartItem.findUnique({
       where: {
@@ -354,18 +383,6 @@ export async function mergeLocalCart(userId: string, local: LocalCartLine[]): Pr
         },
       },
     });
-    // 预售：不受库存上限约束；普通商品按**该行规格的组合可售量**封顶
-    const available = specAvailableQuantity(
-      info,
-      line.attributes as SpecSelection[] | null,
-      variantsByProduct.get(line.productId) ?? null,
-    );
-    const stockCap = Number.isFinite(available) ? available : MAX_CART_ITEM_QUANTITY;
-    // 预售：不受库存上限约束，但受「单预售商品最多 5 件」业务规则约束
-    // （P1-3 商用审计：lib/inventory 单一事实来源，与 PDP/购物车页/抽屉/下单同口径）
-    const cap = info.isPresale
-      ? Math.min(MAX_CART_ITEM_QUANTITY, MAX_PRESALE_QTY)
-      : Math.min(MAX_CART_ITEM_QUANTITY, stockCap);
     const merged = Math.min((existing?.quantity ?? 0) + line.quantity, cap);
     if (existing) {
       // 与 addToCart 同款原子增量+封顶：避免登录合并与其他并发加购相互覆盖
@@ -381,7 +398,7 @@ export async function mergeLocalCart(userId: string, local: LocalCartLine[]): Pr
         data: {
           userId,
           productId: line.productId,
-          quantity: Math.max(merged, 1),
+          quantity: merged,
           attributes:
             line.attributes && line.attributes.length > 0
               ? (line.attributes as unknown as Prisma.InputJsonValue)

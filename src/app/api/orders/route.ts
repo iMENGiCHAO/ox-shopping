@@ -9,6 +9,7 @@ import { getSessionUser, requireUser } from "@/lib/auth/session";
 import {
   createOrder,
   createPaymentUrl,
+  quoteOrderAmounts,
   type OrderWithItems,
 } from "@/server/services/order.service";
 import { CouponRejectError } from "@/server/services/coupon.service";
@@ -25,6 +26,10 @@ import { getClientIp } from "@/lib/server/utils-server";
 import { distributionBridge } from "@/server/services/distribution/bridge";
 import { DIST_REF_COOKIE } from "@/lib/distribution/contract";
 import { Prisma } from "@prisma/client";
+import { cookies } from "next/headers";
+import { CURRENCY_COOKIE, DEFAULT_CURRENCY, parseCurrencyCode } from "@/components/shop/currency";
+import { resolvePaymentChannelForOrder } from "@/lib/payment/channel.service";
+import { findShippingMethodByCode } from "@/server/services/shipping.service";
 
 export const runtime = "nodejs";
 
@@ -106,11 +111,33 @@ export const POST = apiHandler(async (req) => {
     );
   }
 
+  const shippingMethod = await findShippingMethodByCode(input.shippingMethod ?? "standard");
   // 已登录时忽略前端传来的 contactEmail，一律以账号邮箱为准（防止伪造收件人）
   const contactEmail = user ? user.email : (input.contactEmail ?? null);
 
   let order: OrderWithItems;
   try {
+    // Fail closed before createOrder mutates stock, coupons, cart rows, or orders.
+    // COD and a verified zero-total quote need no gateway; the transaction rechecks the latter.
+    let readyChannelCode: string | null = null;
+    let allowZeroTotalWithoutChannel = false;
+    if (!shippingMethod.isCashOnDelivery) {
+      const quote = await quoteOrderAmounts({
+        items: input.items,
+        shippingMethod: shippingMethod.code,
+        couponCode: input.couponCode ?? null,
+        userId: user?.id ?? null,
+        email: contactEmail,
+      });
+      allowZeroTotalWithoutChannel = quote.totalUsd <= 0;
+      if (!allowZeroTotalWithoutChannel) {
+        const requestCurrency = parseCurrencyCode((await cookies()).get(CURRENCY_COOKIE)?.value);
+        readyChannelCode = await resolvePaymentChannelForOrder(
+          input.channelCode ?? null,
+          requestCurrency || DEFAULT_CURRENCY,
+        );
+      }
+    }
     order = await createOrder({
       userId: user?.id ?? null,
       contactEmail,
@@ -118,9 +145,10 @@ export const POST = apiHandler(async (req) => {
       // 二者都往下传，由服务端判定优先级（addressId 优先；游客单无 userId 时 addressId 会被拒）
       addressId: input.addressId ?? null,
       shippingAddress: input.shippingAddress ?? null,
-      shippingMethod: input.shippingMethod ?? "standard",
+      shippingMethod: shippingMethod.code,
       note: input.note ?? null,
-      channelCode: input.channelCode ?? null,
+      channelCode: readyChannelCode,
+      allowZeroTotalWithoutChannel,
       couponCode: input.couponCode ?? null,
       // 下单幂等键（边界审计）：此前 schema/service/前端都接了、唯独这里漏传 ——
       // orders.idempotencyKey 恒 NULL，唯一索引形同虚设，双击/重试仍会开两张单。

@@ -52,6 +52,11 @@ export const GET = apiHandler(async (req) => {
       货币: o.currency,
       金额: Number(o.total),
       运费: Number(o.shippingFee),
+      小计: Number(o.subtotal),
+      税额: Number(o.tax),
+      折扣: Number(o.discount),
+      优惠券: o.couponCode ?? "",
+      COD费用: Number(o.codFee ?? 0),
       支付方式: o.paymentProvider ?? "",
       下单时间: o.createdAt.toISOString(),
       支付时间: o.paidAt?.toISOString() ?? "",
@@ -60,7 +65,18 @@ export const GET = apiHandler(async (req) => {
       return [{ ...head, 商品名称: "", SKU: "", 规格: "", 数量: "", 单价: "" }];
     }
     return o.items.map((it, idx) => ({
-      ...(idx === 0 ? head : { ...head, 金额: "", 运费: "" }),
+      ...(idx === 0
+        ? head
+        : {
+            ...head,
+            金额: "",
+            运费: "",
+            小计: "",
+            税额: "",
+            折扣: "",
+            优惠券: "",
+            COD费用: "",
+          }),
       商品名称: it.productName,
       SKU: it.sku,
       规格:

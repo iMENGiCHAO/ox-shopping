@@ -142,7 +142,7 @@ export function OrderActions({
           {pendingAction === "cancel" ? t("Cancelling…") : t("Cancel order")}
         </Button>
       ) : null}
-      {status === "SHIPPED" ? (
+      {status === "SHIPPED" && !isCashOnDelivery ? (
         <Button
           size="sm"
           disabled={pendingAction !== null}

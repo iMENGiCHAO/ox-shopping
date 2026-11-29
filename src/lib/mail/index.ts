@@ -13,7 +13,9 @@ import {
   type MailRuntimeConfig,
 } from "@/server/services/mail-config.service";
 import { logger } from "@/lib/logger";
-import { OrderCancelledEmail, OrderDeliveredEmail,
+import {
+  OrderCancelledEmail,
+  OrderDeliveredEmail,
   AccountDeletedEmail,
   DataDeletionEmail,
   DistributionNoticeEmail,
@@ -83,6 +85,14 @@ export interface MailData {
     trackingCompany: string;
     trackingNumber: string;
     orderUrl: string;
+    lang?: MailLang;
+  };
+  "order-tracking-updated": {
+    name: string;
+    title: string;
+    body: string;
+    ctaText?: string;
+    ctaUrl: string;
     lang?: MailLang;
   };
   /** 订单取消（超时自动/用户/管理员共用模板；autoExpired 切换「未扣款」口径） */
@@ -188,8 +198,7 @@ const templates: Record<MailTemplate, TemplateMeta> = {
     render: (data) => render(VerifyEmailEmail(data as never)),
   },
   "register-confirm": {
-    subject: (lang, brand) =>
-      subjectLine(lang, brand, "请完成注册", "Complete your registration"),
+    subject: (lang, brand) => subjectLine(lang, brand, "请完成注册", "Complete your registration"),
     render: (data) => render(RegisterConfirmEmail(data as never)),
   },
   "order-confirmed": {
@@ -201,8 +210,14 @@ const templates: Record<MailTemplate, TemplateMeta> = {
     subject: (lang, brand) => subjectLine(lang, brand, "您的包裹已发货", "Your order has shipped"),
     render: (data) => render(OrderShippedEmail(data as never)),
   },
+  "order-tracking-updated": {
+    subject: (lang, brand) =>
+      subjectLine(lang, brand, "物流信息已更新", "Tracking information updated"),
+    render: (data) => render(DistributionNoticeEmail(data as never)),
+  },
   "order-cancelled": {
-    subject: (lang, brand) => subjectLine(lang, brand, "订单已取消", "Your order has been cancelled"),
+    subject: (lang, brand) =>
+      subjectLine(lang, brand, "订单已取消", "Your order has been cancelled"),
     render: (data) => render(OrderCancelledEmail(data as never)),
   },
   "order-delivered": {
@@ -319,7 +334,10 @@ async function sendViaConsole(to: string, subject: string, html: string, templat
   const masked = at > 0 ? `${to[0]}***${to.slice(at)}` : "***";
   logger.info({ to: masked, subject, template }, "[mock-mail] 邮件内容(未配置邮件服务)");
   if (env.NODE_ENV === "production") {
-    logger.error({ to: masked, template }, "[mock-mail] 生产环境未配置真实邮件通道，邮件未送达 —— 请配置 MAIL_PROVIDER/SMTP");
+    logger.error(
+      { to: masked, template },
+      "[mock-mail] 生产环境未配置真实邮件通道，邮件未送达 —— 请配置 MAIL_PROVIDER/SMTP",
+    );
     return;
   }
   try {

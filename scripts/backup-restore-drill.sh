@@ -21,7 +21,8 @@ normalize_pg_url() {
 import os
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 u = urlsplit(os.environ["DATABASE_URL"])
-query = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k != "schema"]
+prisma_only = {"schema", "statement_cache_size", "pgbouncer", "connection_limit", "pool_timeout"}
+query = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in prisma_only]
 print(urlunsplit((u.scheme, u.netloc, u.path, urlencode(query), u.fragment)))
 PY
 }
@@ -58,7 +59,7 @@ cleanup() {
   local exit_code="$?"
   # 只有本次 CREATE DATABASE 成功后才拥有这个随机临时库；失败/碰撞时禁止 DROP。
   if [[ "$DRILL_CREATED" == "1" ]]; then
-    if ! psql "$SRC_URL" -c "DROP DATABASE IF EXISTS \"$DRILL_DB\" WITH (FORCE)" >/dev/null 2>&1; then
+    if ! "$PSQL" "$SRC_URL" -c "DROP DATABASE IF EXISTS \"$DRILL_DB\" WITH (FORCE)" >/dev/null 2>&1; then
       printf '\033[1;31m[drill] ✗\033[0m 临时库清理失败，请人工核对：%s\n' "$DRILL_DB" >&2
       [[ "$exit_code" -ne 0 ]] || exit_code=1
     fi
@@ -68,41 +69,47 @@ cleanup() {
 }
 trap cleanup EXIT
 
-command -v pg_dump >/dev/null || fail "缺少 pg_dump（请装 postgresql-client）"
-command -v pg_restore >/dev/null || fail "缺少 pg_restore"
-command -v psql >/dev/null || fail "缺少 psql"
+PG_DUMP="$(command -v -- "${PG_DUMP:-pg_dump}" 2>/dev/null || true)"
+PG_RESTORE="$(command -v -- "${PG_RESTORE:-pg_restore}" 2>/dev/null || true)"
+PSQL="$(command -v -- "${PSQL:-psql}" 2>/dev/null || true)"
+[[ -n "$PG_DUMP" ]] || fail "缺少 pg_dump（请装与服务器同大版本的 postgresql-client 或设置 PG_DUMP）"
+[[ -n "$PG_RESTORE" ]] || fail "缺少 pg_restore（或设置 PG_RESTORE）"
+[[ -n "$PSQL" ]] || fail "缺少 psql（或设置 PSQL）"
 
-# 版本预检：pg_dump 低于服务端版本会直接拒绝（给出可执行的提示而非天书报错）
-SRV_VER=$(psql -tAc "SHOW server_version" "$SRC_URL" | tr -d ' ' | cut -d. -f1)
-CLI_VER=$(pg_dump --version | grep -oE '[0-9]+' | head -1)
-[ "${CLI_VER:-0}" -ge "${SRV_VER:-99}" ] || fail "pg_dump 版本($CLI_VER)低于服务端($SRV_VER) —— 请使用匹配的 postgresql-client（CI 镜像自带同版本）"
+# 版本预检：dump/restore 与服务器必须同大版本。高版本 dump 可能写入服务器
+# 不认识的会话参数（例如 PG18 transaction_timeout 恢复到 PG16 会失败）。
+SRV_VER=$("$PSQL" -tAc "SHOW server_version" "$SRC_URL" | tr -d ' ' | cut -d. -f1)
+CLI_VER=$("$PG_DUMP" --version | grep -oE '[0-9]+' | head -1)
+RESTORE_VER=$("$PG_RESTORE" --version | grep -oE '[0-9]+' | head -1)
+[ "${CLI_VER:-0}" -eq "${SRV_VER:-0}" ] || fail "pg_dump 大版本($CLI_VER)与服务端($SRV_VER)不一致 —— 请设置匹配版本的 PG_DUMP"
+[ "${RESTORE_VER:-0}" -eq "${SRV_VER:-0}" ] || fail "pg_restore 大版本($RESTORE_VER)与服务端($SRV_VER)不一致 —— 请设置匹配版本的 PG_RESTORE"
 
 log "1/5 从源库导出备份"
-pg_dump --format=custom --no-owner --no-acl --file="$DUMP_FILE" "$SRC_URL"
+"$PG_DUMP" --format=custom --no-owner --no-acl --file="$DUMP_FILE" "$SRC_URL"
 [ -s "$DUMP_FILE" ] || fail "备份文件为空"
 log "  备份大小 $(wc -c < "$DUMP_FILE" | tr -d ' ') 字节"
 
 log "2/5 创建演练用临时库 $DRILL_DB"
-psql "$SRC_URL" -c "CREATE DATABASE \"$DRILL_DB\"" >/dev/null
+"$PSQL" "$SRC_URL" -c "CREATE DATABASE \"$DRILL_DB\"" >/dev/null
 DRILL_CREATED=1
 
 DRILL_URL="$(printf '%s' "$SRC_URL" | sed -E "s#/[^/?]+(\?|$)#/${DRILL_DB}\1#")"
 
 log "3/5 恢复到临时库"
-pg_restore --no-owner --no-acl --dbname="$DRILL_URL" --exit-on-error "$DUMP_FILE"
+"$PG_RESTORE" --no-owner --no-acl --dbname="$DRILL_URL" --exit-on-error "$DUMP_FILE"
 
 log "4/5 校验恢复结果"
-SRC_TABLES=$(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'" "$SRC_URL" | tr -d ' ')
-DST_TABLES=$(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'" "$DRILL_URL" | tr -d ' ')
+SRC_TABLES=$("$PSQL" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'" "$SRC_URL" | tr -d ' ')
+DST_TABLES=$("$PSQL" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'" "$DRILL_URL" | tr -d ' ')
 log "  源库表数=$SRC_TABLES 恢复库表数=$DST_TABLES"
 [ "$SRC_TABLES" = "$DST_TABLES" ] || fail "表数量不一致（备份不完整或恢复失败）"
 
 # 关键表必须可查询（证明数据页/索引有效，而非只有空壳）
 for t in users products orders; do
-  n=$(psql -tAc "SELECT count(*) FROM \"$t\"" "$DRILL_URL" | tr -d ' ')
+  n=$("$PSQL" -tAc "SELECT count(*) FROM \"$t\"" "$DRILL_URL" | tr -d ' ')
   log "  $t 行数=$n"
 done
-psql -tAc "SELECT 1 FROM users LIMIT 1" "$DRILL_URL" >/dev/null || fail "users 表不可查询"
+"$PSQL" -tAc "SELECT 1 FROM users LIMIT 1" "$DRILL_URL" >/dev/null || fail "users 表不可查询"
 
 log "5/5 清理临时库与备份文件"
 log "✅ 备份可恢复（表数一致、关键表可查询）—— 本次演练全程 $SECONDS 秒，可作为 RTO 参考"

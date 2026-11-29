@@ -1,10 +1,27 @@
 import { test, expect } from "./fixtures";
+import { PrismaClient } from "@prisma/client";
+
+// Playwright executes in Node, not a Next Server Component. Use a direct client so
+// server-only import guards stay intact; playwright.config enforces a *_test database.
+const prisma = new PrismaClient();
+
+async function cleanupE2eData() {
+  await prisma.product.deleteMany({ where: { name: { startsWith: "E2E 测试商品" } } });
+  await prisma.coupon.deleteMany({ where: { code: { startsWith: "E2E" } } });
+  await prisma.category.deleteMany({ where: { slug: { startsWith: "e2e-category-" } } });
+}
 
 /**
  * 管理端 E2E：登录 → 仪表盘 → 商品管理（创建/上架）
  */
 
 test.describe("管理后台", () => {
+  test.afterAll(async () => {
+    await prisma.$disconnect();
+  });
+  test.beforeEach(cleanupE2eData);
+  test.afterEach(cleanupE2eData);
+
   test("管理员登录并创建商品", async ({ page }) => {
     await page.goto("/admin/login");
     await page.getByLabel("邮箱").fill("admin@example.com");

@@ -9,9 +9,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { getSessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { REFUNDABLE_STATUSES } from "@/lib/order-status";
-import { isOrderTokenValid } from "@/server/services/order.service";
+import { isOrderTokenValid, refundableCeiling } from "@/server/services/order.service";
 import { orderApiUrl } from "@/lib/order-api";
-import {formatOrderAmount } from "@/components/shop/currency-server";
+import { formatOrderAmount } from "@/components/shop/currency-server";
 import { formatSpecValues } from "@/components/shop/types";
 import { ImageWithFallback } from "@/components/ui/image-with-fallback";
 import { OrderActions } from "@/components/shop/order-actions";
@@ -78,30 +78,52 @@ export default async function OrderDetailPage(props: OrderDetailPageProps) {
   } | null;
 
   const refundable = REFUNDABLE_STATUSES.includes(order.status);
-  // 活跃退款（审核中 / 已通过待打款）→ 回传前端展示状态，禁止重复申请
+  // 当前退款与占用额度的历史退款都回传展示，和申请路由的占用状态保持一致。
   const refunds = await prisma.refund.findMany({
     where: { orderId: order.id },
     orderBy: { createdAt: "desc" },
   });
-  const activeRefund = refunds.find((r) => r.status === "REQUESTED" || r.status === "APPROVED") ?? null;
-  const canDownloadInvoice = order.status !== "PENDING_PAYMENT" && order.status !== "CANCELLED";
+  const occupiedRefunds = refunds.filter((r) =>
+    ["REQUESTED", "APPROVED", "PENDING", "REFUNDED", "FAILED"].includes(r.status),
+  );
+  const activeRefund = occupiedRefunds[0] ?? null;
+  const occupiedRefundAmount = occupiedRefunds.reduce(
+    (sum, refund) => sum + Number(refund.amount),
+    0,
+  );
   // 使用订单创建时的币种与汇率快照，而非当前用户币种
   const orderCurrency = order.currency ?? "USD";
   const orderRate = Number(order.exchangeRate) || 1;
   const isCOD = order.isCashOnDelivery === true;
   const codFee = order.codFee == null ? 0 : Number(order.codFee);
-  const [subtotalText, shippingText, taxText, totalText, itemSubtotals, codFeeText, dueOnDeliveryText] =
-    await Promise.all([
-      Promise.resolve(formatOrderAmount(Number(order.subtotal), orderCurrency, orderRate)),
-      Promise.resolve(formatOrderAmount(Number(order.shippingFee), orderCurrency, orderRate)),
-      Promise.resolve(formatOrderAmount(Number(order.tax), orderCurrency, orderRate)),
-      Promise.resolve(formatOrderAmount(Number(order.total), orderCurrency, orderRate)),
-      Promise.all(order.items.map((item) =>
+  const refundCeiling = refundableCeiling(order);
+  const canDownloadInvoice =
+    order.status !== "PENDING_PAYMENT" &&
+    order.status !== "CANCELLED" &&
+    (!isCOD || order.paidAt != null);
+  const [
+    subtotalText,
+    shippingText,
+    taxText,
+    totalText,
+    itemSubtotals,
+    codFeeText,
+    discountText,
+    dueOnDeliveryText,
+  ] = await Promise.all([
+    Promise.resolve(formatOrderAmount(Number(order.subtotal), orderCurrency, orderRate)),
+    Promise.resolve(formatOrderAmount(Number(order.shippingFee), orderCurrency, orderRate)),
+    Promise.resolve(formatOrderAmount(Number(order.tax), orderCurrency, orderRate)),
+    Promise.resolve(formatOrderAmount(Number(order.total), orderCurrency, orderRate)),
+    Promise.all(
+      order.items.map((item) =>
         Promise.resolve(formatOrderAmount(Number(item.subtotal), orderCurrency, orderRate)),
-      )),
-      Promise.resolve(formatOrderAmount(codFee, orderCurrency, orderRate)),
-      Promise.resolve(formatOrderAmount(Number(order.total) + codFee, orderCurrency, orderRate)),
-    ]);
+      ),
+    ),
+    Promise.resolve(formatOrderAmount(codFee, orderCurrency, orderRate)),
+    Promise.resolve(formatOrderAmount(Number(order.discount), orderCurrency, orderRate)),
+    Promise.resolve(formatOrderAmount(Number(order.total) + codFee, orderCurrency, orderRate)),
+  ]);
 
   return (
     <div className="container max-w-4xl space-y-6 py-8">
@@ -188,7 +210,8 @@ export default async function OrderDetailPage(props: OrderDetailPageProps) {
             <RefundEntry
               orderNumber={order.orderNumber}
               token={orderToken}
-              total={Number(order.total)}
+              total={refundCeiling}
+              occupiedAmount={occupiedRefundAmount}
               refundable={refundable}
               currency={order.currency}
               exchangeRate={Number(order.exchangeRate)}
@@ -325,6 +348,18 @@ export default async function OrderDetailPage(props: OrderDetailPageProps) {
                     : shippingText}
               </dd>
             </div>
+            {Number(order.discount) > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">{t("Discount")}</dt>
+                <dd>−{discountText}</dd>
+              </div>
+            ) : null}
+            {isCOD && codFee > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">{t("Pay on delivery")}</dt>
+                <dd>{codFeeText}</dd>
+              </div>
+            ) : null}
             {Number(order.tax) > 0 ? (
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">{t("Tax")}</dt>

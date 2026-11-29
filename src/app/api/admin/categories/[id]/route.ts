@@ -49,6 +49,18 @@ async function updateCategory(req: Request, ctx: { params: Record<string, string
     if (dup) throw conflict("slug 已存在");
   }
 
+  const nextHomeSlot =
+    input.homeSortOrder === undefined ? existing.homeSortOrder : input.homeSortOrder;
+  if (nextHomeSlot != null && (input.isActive ?? existing.isActive)) {
+    const occupied = await prisma.category.findFirst({
+      where: { homeSortOrder: nextHomeSlot, isActive: true, id: { not: id } },
+      select: { name: true },
+    });
+    if (occupied) {
+      throw conflict(`首页横幅位置 ${nextHomeSlot} 已被「${occupied.name}」占用`);
+    }
+  }
+
   const category = await prisma.category.update({ where: { id }, data: input });
 
   await invalidateProductsCache();

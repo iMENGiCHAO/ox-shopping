@@ -127,6 +127,8 @@ describe("invoice payment and address warnings", () => {
     expect(response.headers.get("content-type")).toContain("application/pdf");
     const text = pdfToText(Buffer.from(await response.arrayBuffer()));
     expect(text).toContain("$107.00");
+    expect(text).toContain("Cash on delivery fee");
+    expect(text).toContain("$7.00");
   });
 
   it.each(["PAID", "PROCESSING", "SHIPPED", "DELIVERED", "REFUNDED"] as const)(

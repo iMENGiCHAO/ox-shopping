@@ -226,7 +226,12 @@ export const categoryCreateSchema = z.object({
    * 首页横幅次序（1=左，2=右）。`null` = 不出现在首页横幅。
    * 与 `sortOrder`（/collections 陈列顺序）解耦，因为原站两者顺序不同。
    */
-  homeSortOrder: z.number().int().nullable().optional(),
+  homeSortOrder: z
+    .number()
+    .int()
+    .refine((value) => value === 1 || value === 2, "首页横幅仅支持左(1)、右(2)两个位置")
+    .nullable()
+    .optional(),
   isActive: z.boolean().default(true),
 });
 

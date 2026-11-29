@@ -5,7 +5,7 @@ import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { categoryCreateSchema } from "@/lib/validations/product";
 import { Prisma } from "@prisma/client";
-import { rateLimited } from "@/lib/errors";
+import { conflict, rateLimited } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
 
@@ -68,6 +68,16 @@ export const POST = apiHandler(async (req) => {
   const input = await readJson(req, categoryCreateSchema);
 
   const slug = await uniqueCategorySlug(input.slug ?? slugifyName(input.name));
+
+  if (input.homeSortOrder != null && (input.isActive ?? true)) {
+    const occupied = await prisma.category.findFirst({
+      where: { homeSortOrder: input.homeSortOrder, isActive: true },
+      select: { name: true },
+    });
+    if (occupied) {
+      throw conflict(`首页横幅位置 ${input.homeSortOrder} 已被「${occupied.name}」占用`);
+    }
+  }
 
   const category = await prisma.category.create({
     data: { ...input, slug },

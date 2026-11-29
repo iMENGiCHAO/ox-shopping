@@ -115,6 +115,13 @@ describe("商品校验（管理端）", () => {
     expect(categoryCreateSchema.safeParse({ name: "手机", slug: "Bad Slug" }).success).toBe(false);
     expect(categoryCreateSchema.safeParse({ name: "手机", slug: "phones" }).success).toBe(true);
   });
+
+  it("首页横幅只允许明确的左右两个槽位", () => {
+    const base = { name: "手机", slug: "phones" };
+    expect(categoryCreateSchema.safeParse({ ...base, homeSortOrder: 1 }).success).toBe(true);
+    expect(categoryCreateSchema.safeParse({ ...base, homeSortOrder: 2 }).success).toBe(true);
+    expect(categoryCreateSchema.safeParse({ ...base, homeSortOrder: 3 }).success).toBe(false);
+  });
 });
 
 describe("注册蜜罐字段（防脚本灌水）", () => {

@@ -11,6 +11,16 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-11-29 · shop.x.com 实图复核与全站商业闭环修复
+
+- **原站实图与槽位**：首页左右图使用当前原站 `X_Model_v4.jpg` / `xAI_Model.png` 原始字节，X Collection 顶图使用 `X_Brand_Merchstore_Landingpage-Crop.png`，Essentials 使用 `Rectangle_9.png`；`public/images/reference/manifest.json` 固定 URL、尺寸和 SHA-256。Essentials 为透明页头 y=0，X Collection 为黑页头后 y=65；Mens/Womens 原站无横幅，本地非原站图已移除。`qa:reference` 六项矩阵全过，原站素材商业使用权仍须取得授权。
+- **数据非孤岛**：新增幂等图片迁移，仅替换旧演示路径，不覆盖运营自定义图；首页左右槽位限制为 1/2，API 冲突提示 + 数据库活跃槽位唯一约束；旧库升级先清理非法槽位、按最近配置确定性去重，并有临时表升级测试。E2E 前后清理测试目录，避免数据污染。
+- **交易与履约**：无 ready 支付渠道在建单前失败关闭，COD 与零元单均可完成；零元报价在事务内复核，金额变正会拒绝绕过。变体 SKU/图片正确快照，部分下单只扣对应购物车数量；游客合并不再生成死行；目录变体价在 PostgreSQL 内完成筛选、排序、分页，并用于卡片展示。
+- **退款/财务/通知**：COD 死按钮和未收款发票入口移除；部分退款按占用金额计算剩余额度；COD 退款上限含到付费；CSV 补小计/税/折扣/券码/COD 费用，PDF 单列到付费。退款成功通知去重，拒绝/永久失败/物流更正进入可靠通知闭环，物流更正使用中性模板，不误报“已发货”。
+- **可信验收**：浏览器 QA 失败一律非零退出，动态选择在售商品，禁止 404 页面冒充覆盖；修正生产 HTTP 预览的 CSRF 测试客户端流程。CI 安装 poppler，备份恢复强制 dump/restore 与 PG 服务同大版本，避免 PG18→PG16 `transaction_timeout` 不兼容。
+- **最终验证**：单测 55 文件 433/433、集成 37 文件 255/255、E2E 17/17；typecheck/lint/build/qa:static 通过；布局 51/51、设计 12/12、无障碍 9 页面、移动 16 组零溢出、46 内链零异常、PDP 交互零位移、原站 6 个素材槽位全过。
+- **商业结论**：代码与测试环境验收不等同生产上线。当前仍为 mock 支付、console 邮件、本地存储和开发密钥；真实 Stripe/webhook、邮件投递/DNS、S3、Redis、Sentry、HTTPS/域名、强密钥、生产数据库迁移、异地备份恢复及素材授权仍须逐项验收。
+
 ## 2026-11-28 · 全栈商业就绪审计与高危修复（分支 editorial-luxury-ui）
 
 - **参考站对齐**：首页恢复双集合 Hero + 原站网格令牌（26px 标题 / y555 首行），PLP 去除额外 meta，集合改用已登记 Unsplash 许可实拍；`qa:layout` 46/46，生产 20 视口 0 溢出 0 水合错误。

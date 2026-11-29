@@ -146,6 +146,32 @@ export async function listChannelsForFrontend(currency?: string): Promise<Fronte
   });
 }
 
+/** Resolve a concrete ready channel before any order, stock, coupon, or cart mutation. */
+export async function resolvePaymentChannelForOrder(
+  channelCode: string | null,
+  currency?: string,
+): Promise<string> {
+  const channels = await listChannelsForFrontend(currency);
+  const ready = channels.filter((channel) => channel.available);
+  if (ready.length === 0) {
+    throw badRequest(
+      "No payment methods are currently available. Please contact customer service before placing your order.",
+    );
+  }
+  if (channelCode) {
+    const selected = ready.find((channel) => channel.code === channelCode);
+    if (!selected) {
+      throw badRequest(
+        "Selected payment method is not available. Please choose a ready payment method.",
+      );
+    }
+    return selected.code;
+  }
+  // Older clients may omit channelCode. Match checkout's first-ready selection rather
+  // than allowing the legacy effective mode to silently create an unpayable order.
+  return (ready.find((channel) => channel.code === effectivePaymentMode) ?? ready[0]!).code;
+}
+
 /** 后台渠道列表：含脱敏后的 config、「是否已配置」与「是否真实可收款」 */
 export async function listAdminChannels() {
   const channels = await listChannelsRuntime();

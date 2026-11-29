@@ -10,7 +10,6 @@ const publicRoutes = [
   "/",
   "/collections",
   "/products",
-  "/products/macrohard-remove-before-flight-keychain",
   "/search",
   "/cart",
   "/checkout",
@@ -33,6 +32,22 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await ctx.newPage();
 
 const results = [];
+try {
+  const response = await page.request.get(`${BASE}/api/products?pageSize=50`);
+  const body = await response.json();
+  const rows = body?.data ?? [];
+  const slug = rows.find((product) => (product.stock ?? 0) > 0)?.slug ?? rows[0]?.slug;
+  if (!slug) throw new Error("No product available for runtime coverage");
+  publicRoutes.splice(3, 0, `/products/${slug}`);
+} catch (error) {
+  results.push({
+    route: "(dynamic product seed)",
+    status: 0,
+    title: "",
+    textLen: 0,
+    errors: [String(error)],
+  });
+}
 for (const route of publicRoutes) {
   const errors = [];
   const onConsole = (m) => {
@@ -66,3 +81,19 @@ for (const route of publicRoutes) {
 writeFileSync("/tmp/qa-sweep.json", JSON.stringify(results, null, 2));
 await browser.close();
 console.log("\nJSON -> /tmp/qa-sweep.json  screenshots -> /tmp/qa/");
+const failed = results.filter((result) => {
+  const expected404Noise =
+    result.route === "/this-page-should-404" &&
+    result.errors.every((error) => /^Failed to load resource:.*404/.test(error));
+  return (
+    (result.errors.length > 0 && !expected404Noise) ||
+    result.status === 0 ||
+    (result.route === "/this-page-should-404" ? result.status !== 404 : result.status >= 400)
+  );
+});
+if (failed.length > 0) {
+  console.error(
+    `QA failed for ${failed.length} route(s): ${failed.map((result) => result.route).join(", ")}`,
+  );
+  process.exitCode = 1;
+}

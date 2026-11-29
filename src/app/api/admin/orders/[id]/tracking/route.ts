@@ -8,6 +8,7 @@ import { shipOrderSchema } from "@/lib/validations/admin";
 import { routeParam } from "@/app/api/_lib/params";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
+import { notifyTrackingCorrection } from "@/server/services/customer-notification.service";
 
 export const runtime = "nodejs";
 
@@ -56,6 +57,9 @@ export const PUT = apiHandler(async (req, ctx) => {
     },
     req,
   });
+
+  // 更正物流也属于顾客可见的履约变化；邮件 outbox 同时覆盖游客单。
+  await notifyTrackingCorrection(updated);
 
   // 营销审计修复：此前直接返回 Prisma 原始行 —— 游客单的 accessToken（查单凭据）
   // 会随响应发给运营/staff，等于把任意游客订单的访问令牌散出去。统一走序列化。
