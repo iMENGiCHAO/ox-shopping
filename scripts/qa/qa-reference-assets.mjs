@@ -1,5 +1,6 @@
 import { chromium } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { gotoRequired } from "./lib/navigation.mjs";
 
 const BASE = (process.env.QA_BASE || "http://localhost:3000").replace(/\/$/, "");
 const REFERENCE = (process.env.REFERENCE_BASE || "https://shop.x.com").replace(/\/$/, "");
@@ -8,7 +9,7 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 1000
 const page = await context.newPage();
 
 async function wideImages(url, collection = false) {
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120000 });
+  await gotoRequired(page, url, { waitUntil: "domcontentloaded", timeout: 120000 });
   await page.waitForTimeout(3000);
   return page.evaluate(
     (collection) =>
