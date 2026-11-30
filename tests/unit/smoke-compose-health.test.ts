@@ -27,7 +27,7 @@ describe("Compose smoke health checks", () => {
       const fakeBin = path.join(bin, "docker");
       writeFileSync(
         fakeBin,
-        `#!${process.execPath}
+        `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 const line = args.join(" ");
