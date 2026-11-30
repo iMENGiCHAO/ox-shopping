@@ -1,7 +1,7 @@
 # 🚢 部署手册（生产）
 
 > 形态：单机 Docker Compose。目标读者：把项目部署到自己服务器的运维/站长。
-> 本地演示部署（RustFS + 种子 + 弱密钥）见 [README](../README.md#一键启动推荐docker)——**那是演示，不是生产**。
+> 本地演示部署（RustFS + 种子 + 弱密钥）见 [README](../README.md#5-分钟跑起来)——**那是演示，不是生产**。
 
 ## 1. 生产与演示的区别
 
@@ -102,7 +102,7 @@ server {
 
 - **自动**：`db-backup` sidecar 定时 `pg_dump` + WAL 归档到挂载卷（`dbbackups`）。
 - **手动**：`npm run db:backup`（scripts/backup-db.sh，自动剥离 `schema` 查询参数兼容 pg_dump）。
-- **演练**：`bash scripts/backup-restore-drill.sh`——完整走一遍 备份 → 建临时库 → 恢复 → 校验 → 清理。CI 每次推送都跑一遍这个演练；**建议生产每月人工跑一次**（注意脚本会用本机 pg_dump，版本必须 ≥ 服务器端，14 连 16 会被版本守卫拒绝）。
+- **演练**：`bash scripts/backup-restore-drill.sh`——完整走一遍 备份 → 建临时库 → 恢复 → 校验 → 清理。CI 每次推送都跑一遍这个演练；**建议生产每月人工跑一次**。`pg_dump` / `pg_restore` 必须与 PostgreSQL 服务同大版本，CI 用官方 `postgres:16-alpine` 容器锁定客户端版本。
 
 ## 5. 升级流程
 
