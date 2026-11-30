@@ -27,23 +27,27 @@ describe("Compose smoke health checks", () => {
       const fakeBin = path.join(bin, "docker");
       writeFileSync(
         fakeBin,
-        `#!/usr/bin/env node
-const fs = require("node:fs");
-const args = process.argv.slice(2);
-const line = args.join(" ");
-fs.appendFileSync(process.env.FAKE_CALLS, line + "\\n");
-if (args[0] === "inspect") {
-  if (line.includes(".Name")) {
-    console.log("/ecommerce-app");
-    process.exit(0);
-  }
-  const count = Number(fs.readFileSync(process.env.FAKE_ATTEMPTS, "utf8")) + 1;
-  fs.writeFileSync(process.env.FAKE_ATTEMPTS, String(count));
-  console.log(count < 2 ? "starting" : "healthy");
-  process.exit(0);
-}
-if (line.includes(" ps -q")) console.log("app-container");
-process.exit(0);
+        `#!/usr/bin/env python3
+import os
+import sys
+
+args = sys.argv[1:]
+line = " ".join(args)
+with open(os.environ["FAKE_CALLS"], "a", encoding="utf-8") as calls:
+    calls.write(line + "\\n")
+if args and args[0] == "inspect":
+    if ".Name" in line:
+        print("/ecommerce-app")
+        sys.exit(0)
+    with open(os.environ["FAKE_ATTEMPTS"], encoding="utf-8") as source:
+        count = int(source.read().strip()) + 1
+    with open(os.environ["FAKE_ATTEMPTS"], "w", encoding="utf-8") as target:
+        target.write(str(count))
+    print("starting" if count < 2 else "healthy")
+    sys.exit(0)
+if " ps -q" in line:
+    print("app-container")
+sys.exit(0)
 `,
       );
       writeFileSync(
