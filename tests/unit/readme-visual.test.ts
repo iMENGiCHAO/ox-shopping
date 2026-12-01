@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 
 const root = path.resolve(__dirname, "../..");
 const readme = readFileSync(path.join(root, "README.md"), "utf8");
 
 describe("README visual onboarding", () => {
+  it("does not publish product screenshots with invalid magenta placeholder blocks", async () => {
+    const pixels = await sharp(path.join(root, "docs/screenshots/pdp.png"))
+      .raw()
+      .toBuffer();
+    let magenta = 0;
+    for (let index = 0; index < pixels.length; index += 3) {
+      if (pixels[index] === 255 && pixels[index + 1] === 0 && pixels[index + 2] === 255) {
+        magenta++;
+      }
+    }
+    expect(magenta).toBe(0);
+  });
+
   it("shows real storefront and admin workspaces", () => {
     for (const target of [
       "docs/screenshots/home-hero.png",
