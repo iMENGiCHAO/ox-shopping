@@ -22,7 +22,7 @@
 | Guest checkout                           | Conditional            | Requires a production payment channel and guest-order token regression gate         |
 | Multi-currency display                   | Conditional            | Base currency is USD; production rate source and accounting policy must be selected |
 | Coupon redemption                        | Conditional            | Currency snapshot and historical-row migration are release gates                    |
-| Cash on delivery                         | Partial                | Offline collection/refund and an explicit commission-recognition event are required |
+| Cash on delivery                         | Conditional            | Offline collection/refund confirmation is recorded with actor, time and note        |
 | Stripe Checkout                          | Conditional            | Real integration; secret, webhook, return URLs and amount/currency tests required   |
 | Alipay / WeChat / Bankcard / PayPal      | Reserved               | Not ready to collect money in this release                                          |
 | Mock payment                             | Offline for production | Local/demo only; production guards must remain enabled                              |
@@ -41,7 +41,7 @@
 | Refund and order operations            | Conditional            | Must use hardened status and refund state machines                                          |
 | Payment-channel configuration          | Conditional            | Stripe only; secret storage and readiness checks required                                   |
 | Email-channel configuration            | Conditional            | Runtime test mail is available, but durable business delivery is a release gate             |
-| S3/R2/MinIO uploads                    | Conditional            | Server-side completion/size/type verification and production bucket policy required         |
+| S3/R2/MinIO uploads                    | Conditional            | Owner-bound upload tickets and completion verification; production bucket policy required   |
 | Local disk uploads                     | Offline for production | Development/demo only unless explicitly accepted for a single-instance deployment           |
 | Redis rate limiting/cache              | Conditional            | Production password, multi-instance behavior and failure policy required                    |
 | Audit log                              | Partial                | Critical state-changing operations are logged; durability/retention policy must be approved |
@@ -54,10 +54,10 @@
 
 | Capability                                | Status          | Production note                                                                              |
 | ----------------------------------------- | --------------- | -------------------------------------------------------------------------------------------- |
-| Signed referral attribution               | Ready           | HMAC-backed referral cookie                                                                  |
+| Signed referral attribution               | Conditional     | HMAC-backed referral cookie; written and consumed only after accept-all consent              |
 | Customer binding and relationship closure | Ready           | Database uniqueness and rebuild logic implemented                                            |
 | Order attribution snapshot                | Ready           | Must remain immutable after order creation                                                   |
-| Commission accrual and idempotency        | Conditional     | COD and refund-outbox correctness are release gates                                          |
+| Commission accrual and idempotency        | Conditional     | COD offline-refund confirmation and refund-outbox correctness are release gates              |
 | Settlement and reversal                   | Conditional     | Must not reverse money before gateway refund is confirmed                                    |
 | Withdrawal request/review/mark-paid       | Partial         | Offline transfer only; automatic payout, KYC, tax and payout reconciliation are not included |
 | Compliance configuration                  | Conditional     | Default maximum is three levels; market-specific legal review is mandatory                   |

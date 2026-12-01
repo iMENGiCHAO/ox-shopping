@@ -4,8 +4,10 @@ import { cancelOrder, getOrderById, updateOrderStatus } from "@/server/services/
 import { serializeOrder } from "@/server/serializers";
 import { orderStatusUpdateSchema } from "@/lib/validations/admin";
 import { routeParam } from "@/app/api/_lib/params";
-import { ApiError } from "@/lib/errors";
+import { ApiError, rateLimited } from "@/lib/errors";
 import type { Order, OrderItem } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -23,11 +25,19 @@ export const PUT = apiHandler(async (req, ctx) => {
      此前一律 requireStaff —— SUPPORT 角色也能对单笔订单全额退款，与批量接口
      （batch-status 对 REFUNDED 用 requireAdmin）口径不一致，属漏改。 */
   const actor = input.status === "REFUNDED" ? await requireAdmin() : await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
 
   const order = await getOrderById(id);
 
-  // 管理员不能直接标记为已送达，只能由购物者确认收货
-  if (input.status === "DELIVERED" && order.status === "SHIPPED") {
+  // 普通在线单：管理员不能直接标记为已送达，只能由购物者确认收货。
+  // COD 例外：DELIVERED 意味着「现金已收讫」，必须由商家确认回款——顾客点「收到货」
+  // 证明不了现金已交给快递员。因此 COD 反而只能由管理员在此确认（商业审计 Warning）。
+  if (input.status === "DELIVERED" && order.status === "SHIPPED" && !order.isCashOnDelivery) {
     throw new ApiError(400, "BAD_REQUEST", "已送达状态需由购物者在前端确认收货，管理员不可直接操作");
   }
 

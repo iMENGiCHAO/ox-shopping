@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth/session";
 import { routeParam } from "@/app/api/_lib/params";
 import { z } from "zod";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -17,7 +20,14 @@ const faqUpdateSchema = z.object({
 
 /** PUT /api/admin/faqs/[id] */
 export const PUT = apiHandler(async (req, ctx) => {
-  await requireStaff();
+  const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const input = await readJson(req, faqUpdateSchema);
   const row = await prisma.faq.update({ where: { id }, data: input });
@@ -26,7 +36,14 @@ export const PUT = apiHandler(async (req, ctx) => {
 
 /** DELETE /api/admin/faqs/[id] */
 export const DELETE = apiHandler(async (req, ctx) => {
-  await requireStaff();
+  const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   await prisma.faq.delete({ where: { id } });
   return json({ data: { ok: true } });

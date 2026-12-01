@@ -24,6 +24,17 @@ export function isDistributionEnabled(): boolean {
 
 /** 推广标识 cookie 名（签名后存储，防篡改归属） */
 export const DIST_REF_COOKIE = "dist_ref";
+export const STORE_CONSENT_COOKIE = "store_consent";
+export type StoreConsent = "all" | "necessary";
+
+export interface ConsentRequestLike {
+  cookies: { get(name: string): { value: string } | undefined };
+}
+
+/** 推广归因不是必要 Cookie：只有服务端可读的 accept-all 才允许写入或消费。 */
+export function consentAllowsTracking(req?: ConsentRequestLike): boolean {
+  return req?.cookies.get(STORE_CONSENT_COOKIE)?.value === "all";
+}
 
 /** URL 上可识别的推广参数名（原站式链接形态，全部兼容） */
 export const DIST_REF_PARAMS = ["ref", "distributor_id", "invite"] as const;

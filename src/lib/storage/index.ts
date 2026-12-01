@@ -14,6 +14,7 @@ import { env, effectiveStorageDriver } from "@/lib/env";
 import { randomFilename } from "@/lib/utils";
 import { ALLOWED_IMAGE_MIME, UPLOAD_MAX_BYTES } from "@/lib/constants";
 import { logger } from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
 
 /**
  * 文件存储：S3 兼容对象存储(AWS S3 / Cloudflare R2 / MinIO)或本地磁盘(开发降级)。
@@ -139,6 +140,7 @@ export async function getPresignedUpload(
   mime: string,
   size: number,
   purpose: UploadPurpose = "misc",
+  ownerId?: string,
 ): Promise<{ url: string; key: string } | null> {
   if (effectiveStorageDriver !== "s3") return null;
   const s3 = getS3();
@@ -151,6 +153,18 @@ export async function getPresignedUpload(
     ContentLength: size,
   });
   const url = await getSignedUrl(s3, command, { expiresIn: 300 });
+  if (ownerId) {
+    await prisma.uploadTicket.create({
+      data: {
+        key,
+        ownerId,
+        purpose,
+        expectedMime: mime,
+        expectedSize: size,
+        expiresAt: new Date(Date.now() + 300_000),
+      },
+    });
+  }
   return { url, key };
 }
 
@@ -164,10 +178,13 @@ function isManagedUploadKey(key: string): boolean {
  * S3 直传完成闸门。客户端 PUT 成功后必须调用：服务端重新读取对象元数据和全部
  * 字节，核对声明大小/MIME，并用图片解码器验证 magic；非法对象立即删除。
  */
+class UploadContentValidationError extends Error {}
+
 export async function completePresignedUpload(
   key: string,
   expectedMime: string,
   expectedSize: number,
+  ownerId: string,
 ): Promise<{ ok: boolean; error?: string; url?: string }> {
   if (effectiveStorageDriver !== "s3") return { ok: false, error: "S3 未启用" };
   if (!isManagedUploadKey(key)) return { ok: false, error: "非法存储对象 key" };
@@ -177,37 +194,87 @@ export async function completePresignedUpload(
   const s3 = getS3();
   if (!s3) return { ok: false, error: "S3 未配置" };
 
+  const now = new Date();
+  const claimed = await prisma.uploadTicket.updateMany({
+    where: {
+      key,
+      ownerId,
+      expectedMime,
+      expectedSize,
+      status: "PENDING",
+      expiresAt: { gt: now },
+    },
+    data: { status: "VALIDATING", claimedAt: now },
+  });
+  if (claimed.count !== 1) {
+    return { ok: false, error: "上传票据无效、已过期或不属于当前用户" };
+  }
+  const ticket = await prisma.uploadTicket.findUniqueOrThrow({ where: { key } });
+
   try {
     const head = await s3.send(new HeadObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
-    if (!head) throw new Error("上传对象元数据为空");
+    if (!head) throw new UploadContentValidationError("上传对象元数据为空");
     const actualMime = ((head.ContentType ?? "").split(";", 1)[0] ?? "").trim().toLowerCase();
     if ((head.ContentLength ?? -1) !== expectedSize) {
-      throw new Error("上传大小与声明不一致");
+      throw new UploadContentValidationError("上传大小与声明不一致");
     }
     if (actualMime !== expectedMime) {
-      throw new Error("上传类型与声明不一致");
+      throw new UploadContentValidationError("上传类型与声明不一致");
     }
 
     const object = await s3.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
-    if (!object.Body) throw new Error("上传对象为空");
+    if (!object.Body) throw new UploadContentValidationError("上传对象为空");
     const bytes = await object.Body.transformToByteArray();
     const content = await validateImageBuffer(Buffer.from(bytes), expectedMime, bytes.byteLength);
-    if (!content.ok) throw new Error(content.error ?? "上传内容不合法");
+    if (!content.ok) throw new UploadContentValidationError(content.error ?? "上传内容不合法");
+
+    await prisma.uploadTicket.update({
+      where: { id: ticket.id },
+      data: { status: "COMPLETED", completedAt: new Date(), lastError: null },
+    });
     return { ok: true, url: publicUrlFor(key) };
   } catch (err) {
-    // 校验失败或对象不可读时不把半成品留在公开桶里。
-    await s3
-      .send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }))
+    const deterministicValidationFailure = err instanceof UploadContentValidationError;
+    if (deterministicValidationFailure) {
+      // 只有 owner 已成功认领的 pending 对象，且明确内容不合法时才允许清理。
+      await s3
+        .send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }))
+        .catch(() => undefined);
+    }
+    await prisma.uploadTicket
+      .update({
+        where: { id: ticket.id },
+        data: {
+          status: deterministicValidationFailure ? "FAILED" : "PENDING",
+          lastError: deterministicValidationFailure ? "上传内容校验失败" : "存储读取失败，可重试",
+        },
+      })
       .catch(() => undefined);
-    // 商用审计修复：S3 SDK/网络异常的原文可能含 endpoint/bucket/key 细节，
-    // 绝不透传给客户端（上传完成接口仅 requireStaff，可被探测存储拓扑）。
-    // 原文进日志，客户端只见固定文案。
-    logger.warn({ err, key }, "[upload] S3 complete 闸门校验失败");
-    return {
-      ok: false,
-      error: "上传验证失败",
-    };
+    logger.warn({ err, key, deterministicValidationFailure }, "[upload] S3 complete 闸门校验失败");
+    return { ok: false, error: "上传验证失败" };
   }
+}
+
+/** 清理过期票据对应的对象；只有同一持久票据指向的 key 才允许进入此路径。 */
+export async function cleanupExpiredUploadTickets(limit = 100): Promise<number> {
+  const tickets = await prisma.uploadTicket.findMany({
+    // VALIDATING 表示完成接口正在读对象，清理器绝不能中途删除；只处理待完成票据。
+    where: { status: "PENDING", expiresAt: { lt: new Date() } },
+    orderBy: [{ expiresAt: "asc" }, { id: "asc" }],
+    take: limit,
+  });
+  const s3 = getS3();
+  let cleaned = 0;
+  for (const ticket of tickets) {
+    try {
+      if (s3) await s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: ticket.key }));
+      await prisma.uploadTicket.update({ where: { id: ticket.id }, data: { status: "EXPIRED" } });
+      cleaned += 1;
+    } catch (err) {
+      logger.warn({ err, ticketId: ticket.id }, "[upload] 过期票据清理失败，保留下次重试");
+    }
+  }
+  return cleaned;
 }
 
 /** 服务端保存文件(本地模式直传使用)，返回公开 URL */

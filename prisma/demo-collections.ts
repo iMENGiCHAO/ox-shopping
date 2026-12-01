@@ -17,6 +17,8 @@ export interface CollectionSeed {
   image: string;
   /** `/collections` 集合卡片图；为空时回落 `image` */
   cardImage?: string;
+  /** 集合内页顶部大横幅（3.49:1 超宽实拍，授权图见 public/images/editorial/manifest.json） */
+  bannerImage?: string;
   /** 集合顺序 */
   sortOrder: number;
   /** 首页横幅次序（1=左，2=右）。留空 = 不出现在首页横幅。 */
@@ -53,8 +55,8 @@ export const demoCollections: CollectionSeed[] = [
     nameEn: "Mens",
     slug: "mens",
     description: "Mens collection",
-    image: "/images/demo/banner-ox.jpg",
-    cardImage: "/images/demo/ox-core-tee-0.jpg",
+    image: "/images/products/ox-core-tee/1.webp",
+    cardImage: "/images/products/ox-core-tee/1.webp",
     sortOrder: 1,
     productSlugs: [...MENS_MEMBERS],
   },
@@ -63,8 +65,9 @@ export const demoCollections: CollectionSeed[] = [
     nameEn: "Ox Essentials Collection",
     slug: "ox-essentials-collection",
     description: "Ox everyday essentials",
-    image: "/images/demo/banner-ox-essentials.jpg",
-    cardImage: "/images/demo/ox-rugby-shirt-0.jpg",
+    image: "/images/reference/home-ox-essentials-collection.jpg",
+    cardImage: "/images/products/ox-rugby-shirt/1.webp",
+    bannerImage: "/images/reference/ox-essentials-landing.png",
     sortOrder: 2,
     homeSortOrder: 2,
     // 成员 = 主分类为 ox-essentials-collection 的全部商品
@@ -75,8 +78,8 @@ export const demoCollections: CollectionSeed[] = [
     nameEn: "Womens",
     slug: "womens",
     description: "Womens collection",
-    image: "/images/demo/banner-ox.jpg",
-    cardImage: "/images/demo/ox-core-tee-0.jpg",
+    image: "/images/products/ox-core-tee/1.webp",
+    cardImage: "/images/products/ox-core-tee/1.webp",
     sortOrder: 3,
     productSlugs: [...MENS_MEMBERS],
   },
@@ -85,8 +88,9 @@ export const demoCollections: CollectionSeed[] = [
     nameEn: "Ox Collection",
     slug: "ox-collection",
     description: "Ox signature collection",
-    image: "/images/demo/banner-ox.jpg",
-    cardImage: "/images/demo/ox-core-crewneck-0.jpg",
+    image: "/images/reference/home-ox-collection.jpg",
+    cardImage: "/images/products/ox-core-crewneck/1.webp",
+    bannerImage: "/images/reference/ox-collection-landing.png",
     sortOrder: 4,
     homeSortOrder: 1,
     // 成员 = 主分类为 ox-collection 的全部商品

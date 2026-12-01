@@ -59,15 +59,17 @@ export interface AdminCategoryFlat {
 
 export interface AdminProduct {
   /** SKU 矩阵（组合粒度库存）：非空时前台只列真实存在的组合 */
-  variants?: {
-    id: string;
-    attributes: { name: string; value: string }[];
-    stock: number;
-    price: number | null;
-    sku: string | null;
-    image: string | null;
-    isActive: boolean;
-  }[] | null;
+  variants?:
+    | {
+        id: string;
+        attributes: { name: string; value: string }[];
+        stock: number;
+        price: number | null;
+        sku: string | null;
+        image: string | null;
+        isActive: boolean;
+      }[]
+    | null;
   id: string;
   name: string;
   nameEn?: string | null;
@@ -226,7 +228,15 @@ export interface AdminRefund {
   status: AdminRefundStatus;
   adminNote: string | null;
   createdAt: string;
-  order?: { orderNumber: string; total?: string | number; currency?: string };
+  offlineConfirmedAt?: string | null;
+  offlineConfirmationNote?: string | null;
+  order?: {
+    orderNumber: string;
+    total?: string | number;
+    currency?: string;
+    isCashOnDelivery?: boolean;
+    status?: string;
+  };
   user?: { id?: string; name: string; email: string };
 }
 

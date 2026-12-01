@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useFieldArray, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { formResolver } from "@/lib/zod-resolver";
 import { z } from "zod";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 
@@ -185,7 +185,7 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
   const categoryOptions = flattenCategoryTree(categories);
 
   const form = useForm<ProductFormValues>({
-    resolver: zodResolver(productFormSchema),
+    resolver: formResolver(productFormSchema),
     defaultValues: {
       name: initial?.name ?? "",
       nameEn: initial?.nameEn ?? "",

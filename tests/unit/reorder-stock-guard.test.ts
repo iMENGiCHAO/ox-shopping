@@ -40,6 +40,11 @@ describe("reorder stock guard · specAvailableQuantity", () => {
     expect(specAvailableQuantity({ stock: 43, isPresale: false, specStock }, [S("Color", "Blue"), S("Size", "M")])).toBe(0);
   });
 
+  it("第二维规格售罄时不得被第一维库存放行", () => {
+    const multi = { ...specStock, Size: { S: 0, M: 5 } };
+    expect(specAvailableQuantity({ stock: 43, isPresale: false, specStock: multi }, [S("Color", "Red"), S("Size", "S")])).toBe(0);
+  });
+
   it("未配置 specStock → 回落商品总库存", () => {
     expect(specAvailableQuantity({ stock: 7, isPresale: false, specStock: null }, [S("Color", "Red")])).toBe(7);
     expect(specAvailableQuantity({ stock: 7, isPresale: false }, [])).toBe(7);

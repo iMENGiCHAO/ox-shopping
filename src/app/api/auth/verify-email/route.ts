@@ -21,8 +21,18 @@ export const POST = apiHandler(async (req) => {
   if (user && payload.email && payload.email.toLowerCase() !== user.email.toLowerCase()) {
     throw badRequest("This verification link is invalid or has expired");
   }
-  if (user && !user.emailVerified) {
-    await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+  // 「完整已验证」= 布尔位与时间戳同时成立。存量 true-but-无时间戳 的行
+  // （迁移不回填）尚未完成真实验证：持 fresh 有效令牌点击即视为补验，
+  // 两个一起置上 —— 否则开启 REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT 后
+  // 这批账号永远无法补救（resend/verify 都拒绝、下单被门控拦死）。
+  const fullyVerified = user !== null && user.emailVerified && user.emailVerifiedAt !== null;
+  if (user && !fullyVerified) {
+    // 真实验证动作：布尔位与时间戳一起置上（Task 2 绑定决策）。
+    // 已完整验证的行不动 emailVerifiedAt —— 不刷新、不伪造新的验证时间。
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerified: true, emailVerifiedAt: new Date() },
+    });
   }
 
   await audit({

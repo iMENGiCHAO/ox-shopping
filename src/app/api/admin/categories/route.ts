@@ -5,6 +5,9 @@ import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { categoryCreateSchema } from "@/lib/validations/product";
 import { Prisma } from "@prisma/client";
+import { conflict, rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -55,9 +58,26 @@ export const GET = apiHandler(async () => {
 /** POST /api/admin/categories */
 export const POST = apiHandler(async (req) => {
   const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, categoryCreateSchema);
 
   const slug = await uniqueCategorySlug(input.slug ?? slugifyName(input.name));
+
+  if (input.homeSortOrder != null && (input.isActive ?? true)) {
+    const occupied = await prisma.category.findFirst({
+      where: { homeSortOrder: input.homeSortOrder, isActive: true },
+      select: { name: true },
+    });
+    if (occupied) {
+      throw conflict(`首页横幅位置 ${input.homeSortOrder} 已被「${occupied.name}」占用`);
+    }
+  }
 
   const category = await prisma.category.create({
     data: { ...input, slug },

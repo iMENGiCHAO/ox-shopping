@@ -412,6 +412,19 @@
   padding-inline: var(--content-pad);
 }
 
+/* ── Cookie 同意横幅的「让位」空间（2026-10-22 大爷反馈：底栏后面有留白）──
+   横幅是 fixed bottom-0，**不占文档流** → 页面底部（页脚）不会为它让位。
+   滚动到底时，那块 95% 不透明的白底正好压在黑色页脚底部（桌面 73px /
+   移动 137px），看着就是「页脚底下留了一条白」，且高度随窗口宽度变——
+   与大爷描述的「不同尺寸的窗口下留白大小不同」完全吻合。
+
+   处理：横幅组件实测自身高度写入 --cookie-banner-h（见 cookie-consent.tsx），
+   这里给店铺内容容器加等高 padding-bottom —— 页脚整体上移、横幅落在一段
+   等高的垫底空白上。页脚完整可见，横幅仍然常驻可见（GDPR 语义不变）。 */
+body.has-cookie-banner [data-shop-root] {
+  padding-bottom: var(--cookie-banner-h, 0px);
+}
+
 /* ── 认证页外壳：内容在「顶栏下沿 → 视口底」区间垂直居中 ──
    原站把 section 撑到 100vh − 顶栏高，故页脚被推到首屏之下（截图里看不到页脚）。 */
 .auth-shell {

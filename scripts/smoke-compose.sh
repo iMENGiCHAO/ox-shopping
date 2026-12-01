@@ -94,11 +94,25 @@ if echo "$logs" | grep -E '(^|[^a-z])ERROR([^a-z]|$)|P202[12]|ECONNREFUSED' | gr
 fi
 pass "日志干净"
 
-log "7/7 所有容器健康状态"
+log "7/7 所有容器健康状态（最多等待 180s）"
 for cid in $(docker compose -p "$NAME" "${FILES[@]}" ps -q); do
-  st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")
   nm=$(docker inspect -f '{{.Name}}' "$cid")
-  [ "$st" = "healthy" ] || [ "$st" = "running" ] || fail "$nm 状态异常: $st"
+  st=""
+  ready=0
+  for _ in $(seq 1 60); do
+    st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")
+    if [ "$st" = "healthy" ] || [ "$st" = "running" ]; then
+      ready=1
+      break
+    fi
+    # /healthz 可以早于 Docker healthcheck 的 start_period 结束；starting 不是失败。
+    # unhealthy/exited/dead 等才是确定失败，不能为了求绿无限等待。
+    case "$st" in
+      starting|restarting) sleep 3 ;;
+      *) fail "$nm 状态异常: $st" ;;
+    esac
+  done
+  [ "$ready" = 1 ] || fail "$nm 状态异常: $st"
   pass "$nm → $st"
 done
 

@@ -36,7 +36,7 @@ const text = (max: number, required?: string) =>
 
 const numberField = (label: string, integer = false) =>
   z
-    .number({ invalid_type_error: `请输入${label}` })
+    .number({ error: `请输入${label}` })
     .min(0, `${label}不能为负数`)
     .refine((n) => Number.isFinite(n), `请输入${label}`)
     .refine((n) => !integer || Number.isInteger(n), `${label}须为整数`);

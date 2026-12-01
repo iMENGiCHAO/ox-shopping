@@ -96,3 +96,22 @@ describe("commercial hardening · guest cart presale preview", () => {
     ]);
   });
 });
+
+describe("commercial hardening · checkout email proof gate", () => {
+  it("requires emailVerified=true AND a non-null emailVerifiedAt (conjunction)", async () => {
+    const { emailProofSatisfied } = await import("@/lib/auth/email-verification");
+    const now = new Date();
+    expect(emailProofSatisfied({ emailVerified: true, emailVerifiedAt: now })).toBe(true);
+    // 存量「true 但无时间戳」的行没有真实验证证据：严格门控必须拒绝（合取缺一不可）
+    expect(emailProofSatisfied({ emailVerified: true, emailVerifiedAt: null })).toBe(false);
+    expect(emailProofSatisfied({ emailVerified: false, emailVerifiedAt: now })).toBe(false);
+    expect(emailProofSatisfied({ emailVerified: false, emailVerifiedAt: null })).toBe(false);
+  });
+
+  it("defaults REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT to false so instant registration keeps ordering", async () => {
+    vi.resetModules();
+    const { env } = await import("@/lib/env");
+    expect(env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT).toBe(false);
+    expect(env.REGISTER_REQUIRE_EMAIL_VERIFICATION).toBe(false);
+  });
+});

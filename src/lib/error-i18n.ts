@@ -19,6 +19,7 @@ const ERROR_ZH: Record<string, string> = {
   "Resource not found": "资源不存在",
   "Too many requests, please try again later": "请求过于频繁，请稍后再试",
   "Invalid request parameters": "请求参数不合法",
+  "Invalid date format": "日期格式不正确",
   "Internal server error": "服务器内部错误",
   "Request body is not valid JSON": "请求体不是合法的 JSON",
   "CSRF validation failed, please refresh and retry": "CSRF 校验失败，请刷新页面后重试",
@@ -37,6 +38,12 @@ const ERROR_ZH: Record<string, string> = {
   "Suspicious sign-in detected, please sign in again": "检测到异常登录，请重新登录",
   "This account does not have admin access": "该账号没有管理员权限",
   "This email is already registered": "该邮箱已注册",
+  /* 注册相关文案（安全审计 P0-3） */
+  "This email is already registered — please sign in or reset your password.":
+    "该邮箱已注册，请直接登录或重置密码。",
+  "This registration link is invalid or has expired.": "注册链接无效或已过期。",
+  "Incorrect password, please try again.": "密码不正确，请重试。",
+  "This email is already registered — please sign in.": "该邮箱已注册，请直接登录。",
   "This reset link is invalid or has expired": "重置链接无效或已过期",
   "This reset link has expired. Please request a new one": "重置链接已过期，请重新申请",
   "This verification link is invalid or has expired": "验证链接无效或已过期",

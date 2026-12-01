@@ -139,13 +139,42 @@ async function main() {
   }
 
   if (isProd) {
-    const payment = value("PAYMENT_MODE") || "auto";
-    if (payment === "mock" || (payment === "auto" && !value("STRIPE_SECRET_KEY"))) {
-      fail("支付仍是 mock/未配真实密钥", "生产必须配置 Stripe 密钥和 webhook secret");
-    } else if (!value("STRIPE_SECRET_KEY") || !value("STRIPE_WEBHOOK_SECRET")) {
-      fail("Stripe 配置不完整", "需要 STRIPE_SECRET_KEY 与 STRIPE_WEBHOOK_SECRET");
+    // 与运行时共用同一判定：完整 env Stripe 或后台 enabled/configured/ready 的 DB Stripe 均可。
+    const paymentReadiness = command(process.execPath, [
+      "--conditions=react-server",
+      "--import",
+      "tsx",
+      "--eval",
+      'import { getStripeRuntimeReadiness } from "./src/lib/payment/channel.service.ts"; console.log(JSON.stringify(await getStripeRuntimeReadiness()));',
+    ]);
+    if (paymentReadiness.status !== 0) {
+      fail(
+        "支付运行时就绪检查失败",
+        String(paymentReadiness.stderr || paymentReadiness.stdout).trim(),
+      );
     } else {
-      pass("Stripe 配置完整", "仍需在真实环境完成测试卡与 webhook 验收");
+      try {
+        const readiness = JSON.parse(
+          String(paymentReadiness.stdout).trim().split("\n").at(-1) ?? "{}",
+        ) as {
+          ready?: boolean;
+          source?: string;
+          reason?: string;
+        };
+        if (readiness.ready) {
+          pass(
+            `Stripe 真实渠道就绪（${readiness.source ?? "unknown"}）`,
+            "仍需在真实环境完成测试卡与 webhook 验收",
+          );
+        } else {
+          fail(
+            "没有可用的真实支付渠道",
+            readiness.reason ?? "env/DB Stripe 均未就绪，且 mock 未获明确豁免",
+          );
+        }
+      } catch (error) {
+        fail("支付就绪结果无法解析", error instanceof Error ? error.message : String(error));
+      }
     }
   } else {
     pass("支付模式（开发）", value("PAYMENT_MODE") || "auto");

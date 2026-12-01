@@ -1,8 +1,17 @@
-import { describe, expect, it, beforeAll } from "vitest";
+import { describe, expect, it, beforeAll, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { callApi, getData, login } from "../helpers/api";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from "@/lib/constants";
 import bcrypt from "bcryptjs";
+
+const { createStripeRefund, retrieveCheckoutSession } = vi.hoisted(() => ({
+  createStripeRefund: vi.fn(),
+  retrieveCheckoutSession: vi.fn(),
+}));
+vi.mock("@/lib/payment/stripe", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/payment/stripe")>();
+  return { ...actual, createStripeRefund, retrieveCheckoutSession };
+});
 
 /**
  * 资金完整性回归测试：
@@ -54,6 +63,77 @@ async function cancelOrder(orderNumber: string): Promise<number> {
 }
 
 describe("资金完整性：退款审批并发与部分退款", () => {
+  describe("迟到支付凭据", () => {
+    it("有支付会话时也登记 Refund + Outbox 并完成退款", async () => {
+      createStripeRefund.mockResolvedValue({ id: "re_session_test", status: "succeeded" });
+      retrieveCheckoutSession.mockResolvedValue({ payment_intent: "pi_session_test" });
+      const { resetRateLimit } = await import("@/lib/rate-limit");
+      const buyer = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
+      await resetRateLimit(`order-create:${buyer.id}`);
+      const { orderNumber, total } = await createOrder();
+      expect(await cancelOrder(orderNumber)).toBe(200);
+      await prisma.order.update({
+        where: { orderNumber },
+        data: { paymentProvider: "stripe", paymentSessionId: "cs_session_test", paymentId: null },
+      });
+      const { markOrderPaid } = await import("@/server/services/order.service");
+      await markOrderPaid(orderNumber);
+      const refund = await prisma.refund.findUniqueOrThrow({
+        where: { idempotencyKey: `late-paid-${orderNumber}` },
+      });
+      expect(refund.status).toBe("REFUNDED");
+      expect(createStripeRefund).toHaveBeenCalledWith(
+        "pi_session_test",
+        total,
+        undefined,
+        `late-paid-${orderNumber}`,
+      );
+      expect(
+        (await prisma.refundOutbox.findUniqueOrThrow({ where: { refundId: refund.id } })).status,
+      ).toBe("COMPLETED");
+      await prisma.order.deleteMany({ where: { orderNumber } });
+      await resetRateLimit(`order-create:${buyer.id}`);
+    });
+
+    it("无会话且无原 paymentId 时，worker 使用本次 PaymentIntent 完成退款", async () => {
+      createStripeRefund.mockResolvedValue({ id: "re_late_test", status: "succeeded" });
+      // 避免新增订单占用同一测试用户的全局限流额度，影响后续既有用例。
+      const { resetRateLimit } = await import("@/lib/rate-limit");
+      const buyer = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
+      await resetRateLimit(`order-create:${buyer.id}`);
+      const { orderNumber, total } = await createOrder();
+      expect(await cancelOrder(orderNumber)).toBe(200);
+      const cancelled = await prisma.order.update({
+        where: { orderNumber },
+        data: { paymentProvider: "stripe", paymentSessionId: null, paymentId: null },
+      });
+      const { registerLatePaidRefund, processRefundOutboxItem } =
+        await import("@/server/services/order.service");
+      await registerLatePaidRefund(cancelled, { paymentId: "pi_late_test" });
+
+      expect((await prisma.order.findUniqueOrThrow({ where: { orderNumber } })).paymentId).toBe(
+        "pi_late_test",
+      );
+      const refund = await prisma.refund.findUniqueOrThrow({
+        where: { idempotencyKey: `late-paid-${orderNumber}` },
+      });
+      const result = await processRefundOutboxItem(refund.id);
+      expect(result).toMatchObject({ state: "SUCCEEDED", gatewayRefundId: "re_late_test" });
+      expect(createStripeRefund).toHaveBeenCalledWith(
+        "pi_late_test",
+        total,
+        undefined,
+        `late-paid-${orderNumber}`,
+      );
+      expect((await prisma.order.findUniqueOrThrow({ where: { orderNumber } })).status).toBe(
+        "CANCELLED",
+      );
+      await prisma.order.deleteMany({ where: { orderNumber } });
+      // 恢复限流基线，避免新增用例影响同文件后续测试。
+      await resetRateLimit(`order-create:${buyer.id}`);
+    });
+  });
+
   let adminJar: { get: (n: string) => string | undefined; absorb: (r: Response) => void };
 
   beforeAll(async () => {

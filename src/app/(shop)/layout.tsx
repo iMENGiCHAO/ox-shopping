@@ -1,3 +1,4 @@
+import "../editorial.css";
 import { Header } from "@/components/shop/header";
 import { Footer } from "@/components/shop/footer";
 import { CartProvider } from "@/components/shop/cart-provider";
@@ -53,7 +54,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           {/* data-shop-root：店铺前台作用域锚点。
               globals.css 借它把 .container 的断点封顶改成 --shell-max 收敛，
               后台（admin）不受影响。 */}
-          <div data-shop-root className="flex min-h-screen flex-col bg-card text-foreground">
+          <div data-shop-root data-editorial className="flex min-h-screen flex-col bg-card text-foreground">
             {/* 无障碍：跳到主内容(文档 §7) */}
             <a
               href="#main-content"

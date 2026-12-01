@@ -28,6 +28,8 @@ export interface CreatePaymentInput {
   customerEmail?: string;
   /** 游客订单查询令牌；支付回跳必须透传，避免付款后丢失订单访问权。 */
   accessToken?: string | null;
+  /** 上一个网关 Session；用于过期轮换时派生新的创建幂等键。 */
+  previousSessionId?: string | null;
   /**
    * 品牌名（收银台展示用，如 PayPal application_context.brand_name）。
    * 由 order.service 从站点设置注入；缺省时渠道侧回落到 `brandFallback`。

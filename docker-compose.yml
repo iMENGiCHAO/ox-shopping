@@ -128,6 +128,8 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
       SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      # Prometheus 指标端点；未设置时路由按设计返回 404。
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       # TZ 必须在 Node 进程启动前设置；APP_TIMEZONE 供应用配置显式记录/校验。
       TZ: ${TZ:-UTC}
       APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
@@ -152,8 +154,9 @@ services:
       # 进程内定时任务（订单超时取消 / 令牌清理 / 掉单对账 / 退款 outbox 重试）
       CRON_ENABLED: ${CRON_ENABLED:-true}
       CRON_INTERVAL_SECONDS: ${CRON_INTERVAL_SECONDS:-60}
-      # 分销模块总开关（false = API 全 404、入口隐藏、钩子零调用）
-      DISTRIBUTION_ENABLED: ${DISTRIBUTION_ENABLED:-true}
+      # 分销模块总开关（false = API 全 404、入口隐藏、钩子零调用）。
+      # 正式生产在隐私/税务/分销/KYC 签署前默认关闭；代码与本地演示仍可默认开启。
+      DISTRIBUTION_ENABLED: ${DISTRIBUTION_ENABLED:-false}
       # 客服联系方式兜底（后台「站点设置」未填写时使用）
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       SUPPORT_PHONE: ${SUPPORT_PHONE:-}
@@ -161,6 +164,9 @@ services:
       INVOICE_FONT_PATH: ${INVOICE_FONT_PATH:-}
       # console 邮件驱动落盘目录（生产 MAIL_PROVIDER 必须是 resend/smtp，此项仅兜底）
       MAIL_OUT_DIR: ${MAIL_OUT_DIR:-}
+      # 注册流程开关：严格注册（确认邮件建号）与下单邮箱验证门控（默认都关）
+      REGISTER_REQUIRE_EMAIL_VERIFICATION: ${REGISTER_REQUIRE_EMAIL_VERIFICATION:-false}
+      REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT: ${REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT:-false}
     ports:
       # ⚠️ 仅绑定 loopback（安全基线）：应用只允许宿主机上的可信反代访问。
       # 若直接对外发布 3000，客户端可自带 X-Forwarded-For 伪造来源 IP，
@@ -219,7 +225,9 @@ services:
           if pg_dump --format=custom --no-owner --no-privileges --file="$$tmp"; then
             if gzip -c "$$tmp" > "$$out.partial" && [ -s "$$out.partial" ]; then
               mv "$$out.partial" "$$out"
-              sha256sum "$$out" > "$$out.sha256"
+              # 校验和文件必须只写 basename，否则拷到宿主机其它目录后
+              # restore-db.sh 的 sha256sum -c 会找不到原路径而中止
+              ( cd /backups && sha256sum "$(basename "$$out")" > "$(basename "$$out").sha256" )
               echo "[db-backup] ✓ $$out"
             else
               echo "[db-backup] ✗ gzip/落盘失败，丢弃本轮备份"

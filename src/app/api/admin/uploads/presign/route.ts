@@ -37,6 +37,7 @@ export const POST = apiHandler(async (req) => {
     input.mime,
     input.size,
     normalizeUploadPurpose(input.purpose),
+    actor.id,
   );
   if (!result) throw badRequest("预签名上传未配置(S3 未启用)");
 

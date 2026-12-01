@@ -60,6 +60,33 @@ const COPY = {
       ignore: "If this wasn't you, please ignore this email.",
     },
   },
+  /**
+   * 注册确认邮件（安全审计 P0-3 后的新流程）。
+   * 与「邮箱验证」的区别：这封邮件里点开的链接是**建号**动作
+   * （账号在此之前根本不存在），所以文案要说清「不点就不会建号」。
+   */
+  registerConfirm: {
+    zh: {
+      preview: (s: string) => `欢迎加入${s}，请完成注册`,
+      title: "完成注册",
+      greet: (n: string) => `您好，${n}：`,
+      body: (s: string) => `感谢注册 ${s}。请点击下方按钮完成注册(24 小时内有效)：`,
+      cta: "完成注册",
+      fallback: "如果按钮无法点击，请复制以下链接到浏览器打开：",
+      ignore: "如果这不是您本人的操作，请忽略此邮件 —— 账号在您确认前不会被创建。",
+    },
+    en: {
+      preview: (s: string) => `Welcome to ${s} — finish creating your account`,
+      title: "Complete your registration",
+      greet: (n: string) => `Hi ${n},`,
+      body: (s: string) =>
+        `Thanks for joining ${s}. Please click the button below to complete your registration (valid for 24 hours):`,
+      cta: "Complete registration",
+      fallback: "If the button doesn't work, copy and paste this link into your browser:",
+      ignore:
+        "If this wasn't you, please ignore this email — no account is created until you confirm.",
+    },
+  },
   orderDelivered: {
     zh: {
       preview: (n: string) => `订单 ${n} 已完成`,
@@ -368,6 +395,35 @@ const primaryButton = (lang: Lang): React.CSSProperties => ({
   textDecoration: "none",
   fontWeight: 600,
 });
+
+/**
+ * 注册确认邮件（安全审计 P0-3 后的新注册流程）。
+ * 链接指向 /auth/register/complete —— 点开才会真正建号。
+ */
+export function RegisterConfirmEmail(props: BaseProps & { name: string; link: string }) {
+  const lang: Lang = props.lang ?? "zh";
+  const c = pick(COPY.registerConfirm, lang);
+  return (
+    <EmailShell {...props} preview={c.preview(props.siteName)} lang={lang}>
+      <Heading style={{ fontSize: 22, margin: "0 0 16px" }}>{c.title}</Heading>
+      <Text style={{ lineHeight: "24px" }}>{c.greet(props.name)}</Text>
+      <Text style={{ lineHeight: "24px" }}>{c.body(props.siteName)}</Text>
+      <Section style={{ textAlign: "center", margin: "24px 0" }}>
+        <Button href={props.link} style={primaryButton(lang)}>
+          {c.cta}
+        </Button>
+      </Section>
+      <Text style={{ fontSize: 13, color: "#6b7280", lineHeight: "20px" }}>
+        {c.fallback}
+        <br />
+        <Link href={props.link} style={{ color: "#4f46e5", wordBreak: "break-all" }}>
+          {props.link}
+        </Link>
+      </Text>
+      <Text style={{ fontSize: 13, color: "#6b7280" }}>{c.ignore}</Text>
+    </EmailShell>
+  );
+}
 
 export function VerifyEmailEmail(props: BaseProps & { name: string; link: string }) {
   const lang: Lang = props.lang ?? "zh";

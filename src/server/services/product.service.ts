@@ -50,8 +50,21 @@ function andWhere(
   return { ...where, AND: [...prev, extra] };
 }
 
+/** PLP 价格口径：active 变体覆盖价（null 回落父价）的最低值；无变体即父价。 */
+const EFFECTIVE_CATALOG_PRICE_SQL = Prisma.sql`COALESCE((
+  SELECT MIN(COALESCE(v."price", p."price"))
+  FROM "product_variants" AS v
+  WHERE v."productId" = p."id" AND v."isActive" = TRUE
+), p."price")`;
+
 export async function listProducts(params: ListProductsParams) {
   let where: Prisma.ProductWhereInput = { status: "ACTIVE" };
+  let resolvedCategoryIds: string[] | null = null;
+  const priceAware =
+    params.minPrice !== undefined ||
+    params.maxPrice !== undefined ||
+    params.sort === "price_asc" ||
+    params.sort === "price_desc";
 
   if (params.search) {
     // 只匹配商品名（name 中文 / nameEn 英文）——对齐 上游参考站 搜索体验：
@@ -80,14 +93,8 @@ export async function listProducts(params: ListProductsParams) {
     if (!category) throw notFound("Category not found");
     // 一级分类包含其子分类商品；归属按并集口径（主分类 ∪ 附加集合成员）
     const ids = [category.id, ...category.children.map((c) => c.id)];
+    resolvedCategoryIds = ids;
     where = andWhere(where, collectionMembershipWhere(ids));
-  }
-
-  if (params.minPrice !== undefined || params.maxPrice !== undefined) {
-    where.price = {
-      ...(params.minPrice !== undefined ? { gte: params.minPrice } : {}),
-      ...(params.maxPrice !== undefined ? { lte: params.maxPrice } : {}),
-    };
   }
 
   if (params.inStockOnly) where.stock = { gt: 0 };
@@ -123,16 +130,91 @@ export async function listProducts(params: ListProductsParams) {
   let rows: Awaited<ReturnType<typeof prisma.product.findMany>>;
   let total = 0;
   try {
-    [rows, total] = await Promise.all([
-      prisma.product.findMany({
-        where,
-        orderBy,
-        skip: (params.page - 1) * params.pageSize,
-        take: params.pageSize,
-        include: { category: { select: { id: true, name: true, slug: true } } },
-      }),
-      prisma.product.count({ where }),
-    ]);
+    const include = { category: { select: { id: true, name: true, slug: true } } };
+    if (priceAware) {
+      // Prisma 关系排序无法表达变体计算价；参数化 SQL 在数据库侧完成
+      // effective price 过滤、排序、分页与总数计算，只回传当前页 ID。
+      const conditions: Prisma.Sql[] = [Prisma.sql`p."status" = 'ACTIVE'::"ProductStatus"`];
+      if (params.search) {
+        const pattern = `%${params.search}%`;
+        conditions.push(Prisma.sql`(p."name" ILIKE ${pattern} OR p."nameEn" ILIKE ${pattern})`);
+      }
+      if (resolvedCategoryIds) {
+        const ids = resolvedCategoryIds;
+        conditions.push(Prisma.sql`(
+          p."categoryId" IN (${Prisma.join(ids)})
+          OR EXISTS (
+            SELECT 1 FROM "product_collections" AS pc
+            WHERE pc."productId" = p."id"
+              AND pc."categoryId" IN (${Prisma.join(ids)})
+          )
+        )`);
+      }
+      if (params.inStockOnly) conditions.push(Prisma.sql`p."stock" > 0`);
+      if (params.excludeSlugs?.length) {
+        conditions.push(Prisma.sql`p."slug" NOT IN (${Prisma.join(params.excludeSlugs)})`);
+      }
+      if (params.minPrice !== undefined) {
+        conditions.push(Prisma.sql`${EFFECTIVE_CATALOG_PRICE_SQL} >= ${params.minPrice}`);
+      }
+      if (params.maxPrice !== undefined) {
+        conditions.push(Prisma.sql`${EFFECTIVE_CATALOG_PRICE_SQL} <= ${params.maxPrice}`);
+      }
+      const whereSql = Prisma.join(conditions, " AND ");
+      const orderSql =
+        params.sort === "price_asc"
+          ? Prisma.sql`${EFFECTIVE_CATALOG_PRICE_SQL} ASC, p."id" ASC`
+          : params.sort === "price_desc"
+            ? Prisma.sql`${EFFECTIVE_CATALOG_PRICE_SQL} DESC, p."id" ASC`
+            : params.sort === "sales"
+              ? Prisma.sql`p."soldCount" DESC, p."id" ASC`
+              : params.sort === "title"
+                ? Prisma.sql`p."nameEn" ASC, p."id" ASC`
+                : Prisma.sql`p."createdAt" DESC, p."id" ASC`;
+      const start = (params.page - 1) * params.pageSize;
+      const [pageIds, counts] = await Promise.all([
+        prisma.$queryRaw<Array<{ id: string; effectivePrice: unknown }>>(Prisma.sql`
+          SELECT p."id", ${EFFECTIVE_CATALOG_PRICE_SQL} AS "effectivePrice" FROM "products" AS p
+          WHERE ${whereSql}
+          ORDER BY ${orderSql}
+          LIMIT ${params.pageSize} OFFSET ${start}
+        `),
+        prisma.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+          SELECT COUNT(*)::int AS total FROM "products" AS p WHERE ${whereSql}
+        `),
+      ]);
+      total = counts[0]?.total ?? 0;
+      if (pageIds.length === 0) {
+        rows = [];
+      } else {
+        const ids = pageIds.map((row) => row.id);
+        const fetched = await prisma.product.findMany({ where: { id: { in: ids } }, include });
+        type FetchedRow = (typeof fetched)[number];
+        const byId = new Map(fetched.map((row) => [row.id, row]));
+        const effectiveById = new Map(pageIds.map((row) => [row.id, row.effectivePrice]));
+        rows = ids
+          .map((id) => {
+            const row = byId.get(id);
+            if (!row) return null;
+            const effectivePrice = effectiveById.get(id);
+            return effectivePrice == null
+              ? row
+              : { ...row, price: new Prisma.Decimal(String(effectivePrice)) };
+          })
+          .filter((row): row is FetchedRow => row !== null);
+      }
+    } else {
+      [rows, total] = await Promise.all([
+        prisma.product.findMany({
+          where,
+          orderBy,
+          skip: (params.page - 1) * params.pageSize,
+          take: params.pageSize,
+          include,
+        }),
+        prisma.product.count({ where }),
+      ]);
+    }
   } catch (err) {
     logger.warn({ err: (err as Error).message }, "[catalog] 商品列表读取失败，降级为空货架");
     return { rows: [], total: 0 };
@@ -169,12 +251,16 @@ export async function listProducts(params: ListProductsParams) {
 export const getProductBySlug = cache(async (slug: string) => {
   // DB 故障时同样走 notFound（渲染品牌 404 页），避免错误边界 500
   const product = await prisma.product
-    .findUnique({ where: { slug }, include: { category: true, variants: { orderBy: { createdAt: "asc" } } } })
+    .findUnique({
+      where: { slug },
+      include: { category: true, variants: { orderBy: { createdAt: "asc" } } },
+    })
     .catch((err: unknown) => {
       logger.warn({ err: (err as Error).message }, "[catalog] 商品详情读取失败");
       return null;
     });
-  if (!product || product.status !== "ACTIVE") throw notFound("Product not found or no longer available");
+  if (!product || product.status !== "ACTIVE")
+    throw notFound("Product not found or no longer available");
   return product;
 });
 

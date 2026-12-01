@@ -95,9 +95,16 @@ export async function currentUsdToCny(): Promise<number> {
   }
 }
 
-/** 计佣基数（销售额模式）：商品**实付**小计 = 小计 − 折扣（不含运费与税） */
-export function commissionBase(order: { subtotal: unknown; discount: unknown }): number {
-  return round2(Number(order.subtotal) - Number(order.discount));
+/** 计佣基数（销售额模式）：商品**实付**小计；免邮券的运费减免不属于商品折扣 */
+export function commissionBase(order: {
+  subtotal: unknown;
+  discount: unknown;
+  shippingFee?: unknown;
+  coupon?: { type: unknown } | null;
+}): number {
+  const shippingDiscount =
+    order.coupon?.type === "FREE_SHIPPING" ? Number(order.shippingFee) || 0 : 0;
+  return round2(Number(order.subtotal) - Number(order.discount) + shippingDiscount);
 }
 
 /**
@@ -196,6 +203,8 @@ export async function accrueForOrder(
       userId: true,
       subtotal: true,
       discount: true,
+      shippingFee: true,
+      coupon: { select: { type: true } },
       currency: true,
       exchangeRate: true,
     },
@@ -474,6 +483,16 @@ interface LockedCommissionRow {
 export async function settleOrder(orderId: string, req?: NextRequest): Promise<number> {
   let settled = 0;
   await prisma.$transaction(async (tx) => {
+    // 人工直调与自动结算共用同一资金门槛：未支付、已取消或已退款订单不得入账。
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { status: true, paidAt: true },
+    });
+    if (!order) throw notFound("Order not found");
+    if (!order.paidAt || !COMMISSIONABLE_ORDER_STATUS.includes(order.status)) {
+      throw conflict("Order is not paid or is not eligible for commission settlement");
+    }
+
     // 锁行后读库内当前值：净额必须以「此刻的已冲正额」为准
     const logs = await tx.$queryRaw<LockedCommissionRow[]>`
       SELECT id, "toUserId", "amountCny", "reversedCny", "settleCurrency", "amountSettle", "reversedSettle"
@@ -610,7 +629,15 @@ export async function reversalRatioForOrder(orderId: string): Promise<number> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     // ⚠️ 必须取 subtotal/discount：冲正比例的分母要与**计提基数**同源
-    select: { status: true, total: true, subtotal: true, discount: true, shippingFee: true, tax: true },
+    select: {
+      status: true,
+      total: true,
+      subtotal: true,
+      discount: true,
+      shippingFee: true,
+      tax: true,
+      coupon: { select: { type: true } },
+    },
   });
   if (!order) return 0;
   if (order.status === "REFUNDED" || order.status === "CANCELLED") return 1;
@@ -622,7 +649,7 @@ export async function reversalRatioForOrder(orderId: string): Promise<number> {
   const refunded = Number(agg._sum.amount ?? 0);
   if (refunded <= 0) return 0;
 
-  /* 分母口径（P1-1 修复）：**商品实付小计**（subtotal − discount），与 commissionBase() 同源。
+  /* 分母口径（P1-1 修复）：**商品实付小计**，由 commissionBase() 统一排除免邮运费减免。
      原实现用 order.total 作分母：佣金既然按「商品实付」计提，就必须按「商品实付」冲正。
      含运费订单（实测 87/96 张）商品全额退款时 refunded/total = 90/100 = 0.9，
      只冲回 90% 佣金 —— 平台在已退款的商品上白付 10%~25% 的佣金。 */
@@ -633,11 +660,13 @@ export async function reversalRatioForOrder(orderId: string): Promise<number> {
      10/90 冲佣金，等于用运费错扣分销商的血汗钱。一修的 min(refunded, base)
      与旧口径数学恒等（自查推翻）。二修口径：
      · 整单退（refunded ≈ total）：分子 = base，全额冲正；
-     · 部分退款：先把运费+税从分子中剔除 —— 退款额默认优先偿还运费税，
+     · 部分退款：先把实际收取的运费+税从分子中剔除（免邮运费不得重复扣），
        剩余部分才视为商品退款。这会低估部分「纯商品退款」的冲正额
        （平台有界多付），但绝不因运费错扣分销商 —— 宁可平台多付，不错扣。
      行级拆分（该退的是哪些行）依赖退款明细的 schema 演进，届时精确到行。 */
-  const shippingFee = Number(order.shippingFee) || 0;
+  // 免邮券订单的运费由券承担，顾客实付运费为 0，不能在部分退款时再次扣除。
+  const shippingFee =
+    order.coupon?.type === "FREE_SHIPPING" ? 0 : Number(order.shippingFee) || 0;
   const tax = Number(order.tax) || 0;
   const orderTotal = Number(order.total);
   const goodsRefunded =
@@ -1010,6 +1039,8 @@ export async function reverseCommissionManually(input: {
         create: { userId: log.toUserId, balance: -deltaSettle, totalCommission: -deltaSettle },
         update: { balance: { decrement: deltaSettle }, totalCommission: { decrement: deltaSettle } },
       });
+      // 与自动冲正/结算同口径：人工扣款也在同事务内维护显式欠款台账。
+      await tx.$executeRaw`UPDATE "distributor_accounts" SET "debt" = GREATEST(0, -"balance") WHERE "userId" = ${log.toUserId}`;
     }
 
     box.value = {

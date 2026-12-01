@@ -1,9 +1,11 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { badRequest } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import { requireStaff } from "@/lib/auth/session";
 import { completePresignedUpload } from "@/lib/storage";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -20,8 +22,15 @@ const completeBodySchema = z.object({
  */
 export const POST = apiHandler(async (req) => {
   const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, completeBodySchema);
-  const result = await completePresignedUpload(input.key, input.mime, input.size);
+  const result = await completePresignedUpload(input.key, input.mime, input.size, actor.id);
   if (!result.ok) throw badRequest(result.error ?? "上传验证失败");
   await audit({
     userId: actor.id,

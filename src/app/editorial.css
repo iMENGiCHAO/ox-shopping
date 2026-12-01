@@ -1,0 +1,23 @@
+/* Editorial 作用域令牌与残余规则（shop 前台 [data-editorial] 根下）。
+   2026-11-27 大爷指定 shop.x.com 为最终参照：editorial 改造层（hero/大字/
+   滚动带/贴纸/跳色/实验字体/PLP-PDP 标题衬线化）整体回撤，
+   原站复刻样式由 globals.css 既有规则接管。本文件只保留两件与母站不冲突的
+   工程项：cookie 条画布底（禁玻璃拟态）与 focus-visible 无障碍描边。 */
+
+[data-editorial] {
+  --editorial-canvas: #f7f6f2;
+  --editorial-line: #d8d4cc;
+  --editorial-soft: #6f6b64;
+}
+
+[data-editorial] a:focus-visible, [data-editorial] button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+/* cookie 横幅（非页脚）：画布底 + 顶部发丝线，禁 backdrop-blur。 */
+[data-editorial] .editorial-cookie-bar {
+  background: var(--editorial-canvas);
+  border-top: 1px solid var(--editorial-line);
+}
+[data-editorial] .editorial-cookie-bar p { color: var(--editorial-soft); }

@@ -18,7 +18,7 @@
  */
 import { chromium } from "@playwright/test";
 
-const BASE = process.env.BASE || "http://localhost:3000";
+const BASE = process.env.BASE || process.env.QA_BASE || "http://localhost:3000";
 const SLUG = process.env.SLUG || "ox-reflective-tee";
 const SCROLLS = [200, 400, 560];
 
@@ -63,7 +63,11 @@ for (const pos of SCROLLS) {
   }
   const a = await page.evaluate(() => {
     const img = document.querySelector(".pdp-media img")?.getBoundingClientRect();
-    return { scrollY: window.scrollY, imgX: img ? Math.round(img.x) : null, imgY: img ? Math.round(img.y) : null };
+    return {
+      scrollY: window.scrollY,
+      imgX: img ? Math.round(img.x) : null,
+      imgY: img ? Math.round(img.y) : null,
+    };
   });
   const dScroll = a.scrollY - t.scrollY;
   const dImg = a.imgX - t.imgX || a.imgY - t.imgY;

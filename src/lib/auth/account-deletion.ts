@@ -17,6 +17,7 @@ export async function anonymizeAccountData(userId: string, originalEmail: string
         name: "已注销用户",
         status: "DISABLED",
         emailVerified: false,
+        emailVerifiedAt: null,
         deletionRequestedAt: null,
         passwordChangedAt: null,
         // 保留不可登录的占位哈希，避免任何旧凭证意外命中；真实 bcrypt 哈希随注销清除。

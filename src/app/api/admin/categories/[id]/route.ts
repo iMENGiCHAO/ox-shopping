@@ -1,17 +1,26 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, notFound, rateLimited } from "@/lib/errors";
 import { requireStaff } from "@/lib/auth/session";
 import { invalidateProductsCache } from "@/lib/cache";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { categoryUpdateSchema } from "@/lib/validations/product";
 import { routeParam } from "@/app/api/_lib/params";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
 /** 分类更新处理函数（PUT 和 PATCH 共用） */
 async function updateCategory(req: Request, ctx: { params: Record<string, string | string[]> }) {
   const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
 
   const existing = await prisma.category.findUnique({ where: { id } });
@@ -40,6 +49,18 @@ async function updateCategory(req: Request, ctx: { params: Record<string, string
     if (dup) throw conflict("slug 已存在");
   }
 
+  const nextHomeSlot =
+    input.homeSortOrder === undefined ? existing.homeSortOrder : input.homeSortOrder;
+  if (nextHomeSlot != null && (input.isActive ?? existing.isActive)) {
+    const occupied = await prisma.category.findFirst({
+      where: { homeSortOrder: nextHomeSlot, isActive: true, id: { not: id } },
+      select: { name: true },
+    });
+    if (occupied) {
+      throw conflict(`首页横幅位置 ${nextHomeSlot} 已被「${occupied.name}」占用`);
+    }
+  }
+
   const category = await prisma.category.update({ where: { id }, data: input });
 
   await invalidateProductsCache();
@@ -62,6 +83,13 @@ export const PATCH = apiHandler(updateCategory);
 /** DELETE /api/admin/categories/[id] */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
 
   const existing = await prisma.category.findUnique({

@@ -1,15 +1,15 @@
 # 🛠️ 开发指南
 
-> 目标读者：要在本仓库写代码的人。跑通项目请先看 [README 快速开始](../README.md#一键启动推荐docker)。
+> 目标读者：要在本仓库写代码的人。跑通项目请先看 [README 快速开始](../README.md#5-分钟跑起来)。
 
 ## 1. 环境要求
 
-| 依赖 | 版本 | 说明 |
-| --- | --- | --- |
-| Node.js | ≥ 20（CI 用 20） | 推荐 LTS |
-| PostgreSQL | 16 | 低版本会在迁移/备份脚本处被版本守卫拦下 |
-| Redis | 7 | **可选**——未配置时自动降级，不阻塞启动 |
-| Docker | 任意现代版 | 仅演示/冒烟需要；纯本地开发可不装 |
+| 依赖       | 版本             | 说明                                    |
+| ---------- | ---------------- | --------------------------------------- |
+| Node.js    | ≥ 20（CI 用 20） | 推荐 LTS                                |
+| PostgreSQL | 16               | 低版本会在迁移/备份脚本处被版本守卫拦下 |
+| Redis      | 7                | **可选**——未配置时自动降级，不阻塞启动  |
+| Docker     | 任意现代版       | 仅演示/冒烟需要；纯本地开发可不装       |
 
 安装依赖：`npm install`（postinstall 自动执行 `prisma generate`）。
 
@@ -51,6 +51,7 @@ npm run db:generate                            # 重新生成客户端类型（�
 ```
 
 约定：
+
 - **永远用迁移**，不要 `db push` 到共享/生产库（`db:push` 仅供集成测试前的本地重置）。
 - 迁移必须能在**空库**上按序执行——CI 的「空库迁移门禁」会在全新数据库跑全量迁移并比对 schema。
 - 有破坏性变更（删列/改类型）时写两步迁移：先加新列迁数据，下个版本再删旧列。
@@ -83,29 +84,29 @@ bash scripts/backup-restore-drill.sh   # 恢复演练：备份→建临时库→
 
 完整清单见 [.env.example](../.env.example)。zod 启动校验在 `src/lib/env.ts`——**漏配/错配会在启动时炸出来**，不会静默生效。
 
-| 变量 | 开发默认 | 说明 |
-| --- | --- | --- |
-| `DATABASE_URL` | 本地 ecommerce 库 | 唯一必填 |
-| `REDIS_URL` | 空 | 可选；未配自动降级 |
-| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | — | 生产必须 ≥32 位随机值 |
-| `PAYMENT_CHANNEL_ENC_KEY` | — | 渠道密钥 AES 加密主钥，生产必须 ≥32 位 |
-| `PAYMENT_MODE` | `auto` | `stripe` / `mock` / `auto`；生产禁 `mock`（启动守卫） |
-| `STORAGE_DRIVER` | `local` | `s3` 时需配 S3_* 全套 |
-| `MAIL_PROVIDER` | `console` | `resend` / `smtp` / `console`（本地打印不真发） |
-| `SITE_URL` / `SITE_NAME` | — | 站点地址与品牌名 |
+| 变量                                       | 开发默认          | 说明                                                  |
+| ------------------------------------------ | ----------------- | ----------------------------------------------------- |
+| `DATABASE_URL`                             | 本地 ecommerce 库 | 唯一必填                                              |
+| `REDIS_URL`                                | 空                | 可选；未配自动降级                                    |
+| `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | —                 | 生产必须 ≥32 位随机值                                 |
+| `PAYMENT_CHANNEL_ENC_KEY`                  | —                 | 渠道密钥 AES 加密主钥，生产必须 ≥32 位                |
+| `PAYMENT_MODE`                             | `auto`            | `stripe` / `mock` / `auto`；生产禁 `mock`（启动守卫） |
+| `STORAGE_DRIVER`                           | `local`           | `s3` 时需配 S3_* 全套                                 |
+| `MAIL_PROVIDER`                            | `console`         | `resend` / `smtp` / `console`（本地打印不真发）       |
+| `SITE_URL` / `SITE_NAME`                   | —                 | 站点地址与品牌名                                      |
 
 ## 5. 命令速查
 
-| 场景 | 命令 |
-| --- | --- |
-| 开发服务器 | `npm run dev` |
-| 类型检查 | `npm run typecheck` |
-| Lint / 修复 | `npm run lint` / `npm run lint:fix` |
-| 单测 / 集成 | `npm run test:unit` / `npm run test:integration` |
-| E2E（首次先装浏览器） | `npm run test:e2e:install && npm run test:e2e` |
-| 提交前一把梭 | `npm run verify`（typecheck + QA 静态门禁 + 单测） |
-| Docker 演示冒烟 | `npm run smoke:docker` |
-| 数据库 GUI | `npm run db:studio` |
+| 场景                  | 命令                                               |
+| --------------------- | -------------------------------------------------- |
+| 开发服务器            | `npm run dev`                                      |
+| 类型检查              | `npm run typecheck`                                |
+| Lint / 修复           | `npm run lint` / `npm run lint:fix`                |
+| 单测 / 集成           | `npm run test:unit` / `npm run test:integration`   |
+| E2E（首次先装浏览器） | `npm run test:e2e:install && npm run test:e2e`     |
+| 提交前一把梭          | `npm run verify`（typecheck + QA 静态门禁 + 单测） |
+| Docker 演示冒烟       | `npm run smoke:docker`                             |
+| 数据库 GUI            | `npm run db:studio`                                |
 
 QA 静态门禁（`npm run qa:static`）= 硬编码检查 + 错误文案语言检查 + 死链检查，CI 的 Lint 作业会跑同一套。
 
@@ -130,7 +131,7 @@ QA 静态门禁（`npm run qa:static`）= 硬编码检查 + 错误文案语言�
 ```ts
 export const GET = apiHandler(async (req) => {
   // 鉴权：requireUser(req) / requireAdmin(req)
-  return json({ foo: "bar" });          // → { data: { foo: "bar" } }
+  return json({ foo: "bar" }); // → { data: { foo: "bar" } }
 });
 ```
 

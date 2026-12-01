@@ -3,12 +3,143 @@
 记录面向商业化交付的系统性修复与改进。每一项均经过代码层面的修改并可直接验证。
 
 > **接手必读**：
+>
 > - 文档导航中心：[docs/README.md](docs/README.md)（架构 / 开发 / 测试 / 部署 / 后台手册）
 > - 整体开发文档：[docs/development.md](docs/development.md)
 > - 速查手册：[README](README.md)（一键启动 + 本地开发 + 环境变量参考）
 > - 部署上线：[docs/deployment.md](docs/deployment.md)
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
+
+## 2026-11-29 · shop.x.com 实图复核与全站商业闭环修复
+
+- **原站实图与槽位**：首页左右图使用当前原站 `X_Model_v4.jpg` / `xAI_Model.png` 原始字节，X Collection 顶图使用 `X_Brand_Merchstore_Landingpage-Crop.png`，Essentials 使用 `Rectangle_9.png`；`public/images/reference/manifest.json` 固定 URL、尺寸和 SHA-256。Essentials 为透明页头 y=0，X Collection 为黑页头后 y=65；Mens/Womens 原站无横幅，本地非原站图已移除。`qa:reference` 六项矩阵全过，原站素材商业使用权仍须取得授权。
+- **数据非孤岛**：新增幂等图片迁移，仅替换旧演示路径，不覆盖运营自定义图；首页左右槽位限制为 1/2，API 冲突提示 + 数据库活跃槽位唯一约束；旧库升级先清理非法槽位、按最近配置确定性去重，并有临时表升级测试。E2E 前后清理测试目录，避免数据污染。
+- **交易与履约**：无 ready 支付渠道在建单前失败关闭，COD 与零元单均可完成；零元报价在事务内复核，金额变正会拒绝绕过。变体 SKU/图片正确快照，部分下单只扣对应购物车数量；游客合并不再生成死行；目录变体价在 PostgreSQL 内完成筛选、排序、分页，并用于卡片展示。
+- **退款/财务/通知**：COD 死按钮和未收款发票入口移除；部分退款按占用金额计算剩余额度；COD 退款上限含到付费；CSV 补小计/税/折扣/券码/COD 费用，PDF 单列到付费。退款成功通知去重，拒绝/永久失败/物流更正进入可靠通知闭环，物流更正使用中性模板，不误报“已发货”。
+- **可信验收**：浏览器 QA 失败一律非零退出，动态选择在售商品，禁止 404 页面冒充覆盖；修正生产 HTTP 预览的 CSRF 测试客户端流程。CI 安装 poppler，备份恢复强制 dump/restore 与 PG 服务同大版本，避免 PG18→PG16 `transaction_timeout` 不兼容。
+- **最终验证**：单测 55 文件 433/433、集成 37 文件 255/255、E2E 17/17；typecheck/lint/build/qa:static 通过；布局 51/51、设计 12/12、无障碍 9 页面、移动 16 组零溢出、46 内链零异常、PDP 交互零位移、原站 6 个素材槽位全过。
+- **商业结论**：代码与测试环境验收不等同生产上线。当前仍为 mock 支付、console 邮件、本地存储和开发密钥；真实 Stripe/webhook、邮件投递/DNS、S3、Redis、Sentry、HTTPS/域名、强密钥、生产数据库迁移、异地备份恢复及素材授权仍须逐项验收。
+
+## 2026-11-28 · 全栈商业就绪审计与高危修复（分支 editorial-luxury-ui）
+
+- **参考站对齐**：首页恢复双集合 Hero + 原站网格令牌（26px 标题 / y555 首行），PLP 去除额外 meta，集合改用已登记 Unsplash 许可实拍；`qa:layout` 46/46，生产 20 视口 0 溢出 0 水合错误。
+- **资金/库存 Critical 修复**：双 PI 交错支付漏退（Session 幂等键 + CAS 失败者同样退款）、渠道化 Stripe 统一密钥与已验证 PI、退款回补改锁内 fresh.status、全 inactive 变体禁止下单且后台仅聚合 active、specStock 强制完整规格组合与多维库存取 min。
+- **安全修复**：备份演练改随机临时库并禁止源库同名/失败 DROP；后台订单 GET 纯读；支付渠道 enabled 统一守卫（含历史缺 webhookSecret 拒绝）；assign 响应剥游客 accessToken。
+- **业务 Warning 修复**：COD 收款只能商家确认（顾客自助禁确认、管理员可 SHIPPED→DELIVERED）、未收款 COD 禁发票且金额含 codFee、PaymentLog 去重、规格商品通用 PUT 禁直写 stock、零元单直接结清、购物车原子增量、物流停用 code 拒绝、免邮佣金基数与冲正、人工结算终态/欠款守卫、国际地址入 PDF。
+- **验证**：单测 376/376、集成 238/238、E2E 17/17（基线按 §10.3 更新）、typecheck/lint/build 全 0、qa:layout 46/46。
+- **商业结论**：代码层面审计项已修，但**当前环境仍不可直接商用**——preflight 6/13，真实 Stripe/邮件/S3/Redis/Sentry/HTTPS/备份恢复未配置未验收，Docker CLI 缺失致 compose smoke 未跑；上线前必须完成 `docs/PRODUCTION_CHECKLIST.md` 全部外部服务验收。
+
+## 2026-11-28 · 按 shop.x.com 参照整体回退（f6dc050，已推送 origin）
+
+- **最终参照**：大爷指定 shop.x.com，撤回此前 editorial/街头实验；首页恢复 Ox Shopping + All Products + 实物商品网格，删除 hero/marquee/sticker/酸色/实验字体及关联组件、词典和旧守卫。
+- **商品影像**：28 个商品恢复 `public/images/products` 实拍，2 个无实拍商品保留中性图并沉底，首屏全部真实照片；新增 `shopx-alignment` 守卫 4 例。
+- **验证**：单测 356/356、typecheck/lint/build 全 0、视觉基线有意更新、完整 E2E 17/17、生产 20 视口 0 溢出 0 水合/控制台错误。
+
+## 2026-11-26 · Editorial Luxury 前台改版（分支 editorial-luxury-ui）
+
+- **首页**：国际时尚编辑风重构——7/5 编辑 Hero、两个集合入口、Featured newest 前 8、品牌原则区；数据继续取 DB `homeSortOrder`/`newest`，不虚构内容（`45d158e`）。
+- **授权影像**：Unsplash 免费许可氛围图经 sharp 生成多尺寸 AVIF/WebP，逐张记录作者/许可/SHA-256 与尺寸（`8d1164b`，清单见 `docs/ASSET_LICENSES.md`）。
+- **PLP/PDP**：集合页新增真实商品数与分类说明、PLP/PDP 页面标题统一衬线排印（shop 作用域）；商品卡保持 SKU 实拍图，编辑图不冒充实物（`e760ae6`）。
+- **后台**：error/login 页标题回归统一层级；`.admin-theme` SaaS 体系与 Editorial 令牌完全隔离，静态守卫测试锁定（`0b35aae`）。
+- **验证**：typecheck/lint/qa:static 通过，单测 356/356、集成测试全绿、E2E 17 项全绿；独立 fresh-context 终审（0 Critical）后修复双 h1、集合影像旧裁定回退、平板断点；工艺补强：Hero CTA 改下划线 text-link、cookie 条去玻璃拟态、演示图色相乱跳改单一暖灰阶 WARM_RAMP（守卫测试 RED→GREEN）；视觉基线按 spec §10.3 有意更新并记录原因；生产 standalone 5 视口 20 组 0 溢出 0 水合错误，见 `docs/EDITORIAL_UI_ACCEPTANCE.md`。
+- **边界**：分支不合并 main；2026-11-26 起经大爷指令以普通 push 推送 origin 独立分支（不覆盖既有分支）；Stripe/SMTP/S3/Redis 等外部运营验收项不因 UI 结果视为完成。
+
+## 2026-11-27 · 获奖级排版动效 + 三轮裁决修正（分支 editorial-luxury-ui，已推送 origin）
+
+- **裁决修正**：顶栏撤回为与底栏一致纯黑（`dc5fa95`，越权暖白覆盖撤销）；`site_settings.siteName` 历史脏值改 Ox Shopping，守卫锁死 src/prisma/tests 零旧名（`7d71ac9`）。
+- **排版动效**：研究 GitHub/获奖圈标杆（vercel/commerce、OUTFIT® Awwwards SOTD、Zentry 滚动动效、2026 奢侈趋势）后落地——Hero 主标 7vw 超大字、品牌 marquee 无限循环、EditorialReveal 滚动渐现（IO + reduced-motion 终态）、集合桌面错位网格（`5f183c0`）。
+- **验证**：单测 363/363、typecheck/lint/build 0、E2E 基线两轮 17/17（emulateMedia reduced-motion 防抖）、生产 20 视口 0 溢出 0 水合错误；DOM 量化双模式动效正确。
+
+## 2026-11-27 · 街头潮流风重做（1b95e93，已推送 origin）
+
+- **路线转向**：文艺性冷淡四轮被否，按大爷「去 GitHub 学 UI 设计库」指令改走街头潮流 neo-brutalism（标杆 Departamento 酸黄+深黑数字 zine；React Bits/Aceternity/Magic UI 手法）。
+- **落地**：Space Grotesk 700 大写替换衬线（next/font 自托管）；`--editorial-acid #d7ff3f` 酸黄 hero 底；CTA 实心黑块大写；marquee 黑带白字酸分隔；NEW DROP 旋转贴纸；商品卡墨边硬影；home overflow-x:clip 防装饰溢出。
+- **验证**：单测 367/367、E2E 两轮 17/17、typecheck/lint/build 0、20 视口 0 溢出、DOM 量化全元素实锤。黑顶栏/暖灰阶商品图/IP 红线不动。
+
+## 2026-11-23 · 商业化安全与资金一致性整改
+
+- **依赖与注册**：保存既有 87 文件基线 `711e3d7`；Next 16.4.6、Zod 4.6.7、Node >=20.18.1，生产/全量 audit 0。默认注册保持即用但不伪造邮箱验证；严格注册使用 PendingRegistration + 32 字节 opaque token + SHA-256 + 1h TTL，历史账号可补验（`458d17e`…`14de6ae`）。
+- **生产契约**：真实邮件 fail-fast、env/DB Stripe 双路径 readiness、最后 mock 回落门禁、Metrics Compose 传递（`addd62a`）。
+- **上传与资金**：owner-bound UploadTicket 防删既有对象（`b4d8061`）；迟到支付持久化 PaymentIntent，CANCELLED 幂等（`93ece58`）；COD 线下确认后才记已退款（`b5eef53`）。
+- **隐私与运营**：accept-all 才写/消费 dist_ref，自然归属保留，生产分销合规前默认关闭（`ab427bb`）；同源 next、密码审批 CAS、预售导出共享过滤（`f087833`）。
+- **视觉稳定性**：修复全页截图 smooth-scroll 竞态，新增横幅存在性和水合错误断言（`5080089`）。
+- 详细验证与外部验收边界见 `docs/PROJECT_AUDIT_2026-11-23.md`。
+
+## 2026-10-22（五） · 产品路演视频
+
+- **产出**：`OxShopping-路演视频-2026-10-22.mp4`（1920×1080 / 30fps / H.264+AAC / 90.7 秒）
+  —— 先商业后演示的 90 秒路演片，中英双语字幕 + 英文配音。
+- **构成**：品牌片头 → 定位/双引擎/零摩擦/技术栈（真实界面 + 数据面板）→ LIVE DEMO 章节卡
+  → 商品详情加购 → 购物车与结算 → 注册即用 → 管理后台 → 结尾与数据小结。
+- **全部画面为真实站点操作录制**（Playwright + 系统 Chrome，1920×1080），非静态稿；
+  字幕/章节卡/进度条/点击光圈为页面内覆盖层，随画面一起录成。
+- **配音**：macOS `say` 逐段生成英文旁白，按时间轴 `adelay` 精确落位，与画面天然对齐。
+- **可重拍**：制作工程在仓库外 `/Users/zhouchao/DeepSeek/OxShopping-video-src/`，
+  重拍步骤与踩坑清单见 `docs/ROADSHOW_VIDEO.md`（语言 cookie、中文按钮文案、CSRF 登录、
+  购物车同 context、Playwright 丢帧需 tpad 补齐、音频需 apad 等）。
+
+## 2026-10-22（四） · 页面底部留白（Cookie 横幅遮挡页脚）
+
+- **现象**：滚动到底部时，黑色页脚下方压着一条**白色横条**，且横条高度随窗口宽度变化
+  （桌面 73px / 移动 137px）；页面加载完成、横幅挂载的那一刻最明显。
+- **根因**：Cookie 同意横幅是 `fixed inset-x-0 bottom-0`，**不占文档流** ——
+  页面底部不会为它让位。横幅底色 `bg-background/95`（95% 白）盖在黑色页脚底部，
+  视觉上就成了「页脚后面留了一条白」。横幅在 `useEffect` 后才渲染，所以是「加载时」出现。
+- **修复**：横幅组件用 `ResizeObserver` **实测**自身高度写入 CSS 变量 `--cookie-banner-h`，
+  并给 `body` 挂 `has-cookie-banner`；内容容器据此加 `padding-bottom: var(--cookie-banner-h)` ——
+  页脚整体上移、横幅落在一段等高的垫底空白上。页脚完整可见，横幅仍常驻可见（GDPR 语义不变）。
+- **实测**：21 个页面 × 3 个视口，页脚底边与横幅上沿**逐一严丝合缝**（footerBottom == bannerTop）；
+  「已同意」状态下 `padding-bottom` 归零、变量清空、body 类还原，无任何残留。
+
+## 2026-10-22（三） · 安全 P0 批次（一）：后台限流 / 分销导出留痕 / 注册防枚举 / CI 库名 / 备份校验和 / Nginx
+
+> 目标：把项目分析报告里的 P0 清单逐条落地。这一批只动「能被外部利用」的口子，
+> 不碰业务语义；每项都带可复现的验证方式。
+
+- **P0-1 后台写接口限流补齐**（`src/lib/rate-limits.ts` + 全部 `src/app/api/admin/**`）：
+  此前 79 个后台路由只有 5 个带限流，22 个 `/api/admin/distribution/*` **一个都没有** ——
+  被盗或被借用的后台会话可以脚本化批量改价、改库存、批量退款、结算与提现审批。
+  现在：普通后台写操作**单管理员 60 次/10 分钟**、分销写操作**单管理员 30 次/10 分钟**
+  （这些操作直接动钱，阈值更严），阈值集中在 `src/lib/rate-limits.ts` 单一事实来源。
+  限流键一律用**管理员 userId** 而不是 IP —— 后台多管理员可能共用出口 IP，按 IP 会互相挤占。
+  GET 路由一律不加（加了会打断列表翻页）；已有阈值的 5 个路由原样保留。
+- **P0-2 分销导出补审计与限流**（`commissions/export`、`withdrawals/export`）：
+  这两个导出含收款人实名与收款方式（PII），此前**既无 `audit()` 也无 `rateLimit()`**，
+  与 `/api/admin/orders/export` 口径不一致。现已对齐：单管理员 4 次/10 分钟 +
+  `DISTRIBUTION_COMMISSION_EXPORT` / `DISTRIBUTION_WITHDRAW_EXPORT` 审计留痕。
+  顺带把这两个路由从裸 `export async function GET` 换成 `apiHandler` 包装 ——
+  裸 handler 里 `throw rateLimited()` 会变成未捕获异常（500）而不是规范的 429 JSON。
+- **P0-3 注册接口的邮箱枚举取舍**（`/api/auth/register` + 新增 `/api/auth/register/complete`）：
+  此前注册命中已注册邮箱直接回 `409 "This email is already registered"`，且新注册会下发
+  会话 Cookie —— 「状态码 + 有没有 Set-Cookie」合起来就是一个完整的邮箱枚举预言机
+  （同项目自己的登录 dummy-hash、找回密码统一回执标准只有注册这一处漏了）。
+  修法分两种模式，由 `REGISTER_REQUIRE_EMAIL_VERIFICATION` 切换：
+  - **默认「注册即用」**（顾客零摩擦，电商主流形态）：提交即建号 + 自动登录，
+    顾客点一下就能逛能加购能下单。代价是「该邮箱已注册」成为一个枚举信号 ——
+    已用**按邮箱 3 次/小时**限流（新增）、按 IP 限流、`AUTH_REGISTER_CONFLICT` 审计留痕、
+    失败路径 bcrypt 耗时对齐（防时序侧信道）压到「不可批量利用」；
+    冲突文案从硬邦邦的「该邮箱已注册」改成「请登录或重置密码」并直接给出登录入口（邮箱预填）。
+  - **严格模式**（`=true`，零枚举）：提交只发确认邮件，**不查库、不建号、不下发会话**，
+    对任意邮箱返回完全一致的状态码与响应体；账号在点开邮件里的确认链接、
+    **再输一次注册时设的口令**之后才创建。多输一次口令是为了防**邮箱抢注**：
+    若有人拿你的邮箱注册，链接会落到你手里，你不知道对方设的口令就建不出号。
+    代价：顾客多点一次邮件，转化会掉 —— 所以默认不开。
+- **P0-4 CI e2e 库名自相矛盾**（`.github/workflows/ci.yml`）：
+  workflow 级 `DATABASE_URL` 指向 `ecommerce_test`，而 e2e job 的 PG 服务只建 `ecommerce`，
+  `.env` 又写 `ecommerce` —— 而 dotenv/Prisma/Next 都不覆盖已存在的 `process.env`，
+  workflow 级那个恒胜出，e2e 实际会打向不存在的库；反过来按 `.env` 走，
+  `playwright.config.ts` 的 `_test` 后缀守卫会直接拒启。现四处统一为 `ecommerce_test`。
+- **P0-5 备份侧车与恢复脚本校验和不兼容**（`docker-compose.yml`）：
+  侧车写的是**容器内绝对路径**（`/backups/xxx.dump.gz`），而 `scripts/restore-db.sh`
+  用 basename 校验 —— 备份拷到宿主机别的目录后校验必然失败并中止恢复。
+  侧车改为先切目录再写 basename，与 `scripts/backup-db.sh` 产物格式一致（已做端到端对比验证）。
+- **P0-6 Nginx 上游与安全头继承**（`deploy/nginx.conf`）：
+  upstream 写的是 Docker 网络内的服务名 `app:3000`，但这份配置是装在**宿主机**上的
+  （app 容器端口只绑 `127.0.0.1:3000`），宿主机根本解析不到 `app` → 改为 `127.0.0.1:3000`。
+  另外 nginx 的 `add_header` 是「子块出现任意一条 → 父块整组失效」，
+  三个带 `add_header` 的 location（两个探针 + `/_next/static/`）会静默丢掉
+  4 条 server 级安全头 —— 现每个块补齐全套并在文件头写明这条规则。
 
 ## 2026-10-11（六） · 开发文档体系化（图文并茂）
 
@@ -27,13 +158,13 @@
   半屏粉。换成真实全页截图（推荐区实拍商品卡）。
 - 新增常青文档六份 + 导航中心（[docs/README.md](docs/README.md)）：
   · [架构说明](docs/architecture.md)——组件关系、请求生命周期、认证机制、核心 ER 图、
-    CI 流水线（Mermaid 全套）；
+  CI 流水线（Mermaid 全套）；
   · [开发指南](docs/development.md)——目录职责红线、数据库工作流（迁移/种子/守卫）、
-    命令速查、常见任务配方；
+  命令速查、常见任务配方；
   · [测试体系](docs/testing.md)——四层测试金字塔、`_test` 库安全守卫、视觉基线
-    更新工作流（含平台一致性教训）；
+  更新工作流（含平台一致性教训）；
   · [部署手册](docs/deployment.md)——生产与演示差异表、必填变量表、备份演练、
-    Nginx/HTTPS、升级流程；
+  Nginx/HTTPS、升级流程；
   · [后台使用手册](docs/admin-guide.md)——26 个后台页面的图文速查；
   · payment-channels.md 保持为支付渠道深度文档并纳入导航。
 - 后台截图 9 张：本地生产模式真实渲染（Playwright + API 会话注入逐页截图），覆盖
@@ -49,6 +180,7 @@
 > 首跑，暴露三个本地环境从未踩到的问题，逐一修复；顺带完成 README 门面升级。
 
 ### 依赖安全（Dependency Audit job 首跑即红）
+
 - next 16.3.6 → 16.4.0：修复 6 个新披露 high 通告（use cache Draft Mode 泄漏、
   SSG/ISR 缓存投毒 ×2、MCP 信息泄露、metadata 图片路由绕过、Image Optimization SSRF）。
 - eslint-config-next 16.3.3 → 16.4.0 配套同步；sharp 0.35.4 → 0.35.5（librsvg
@@ -56,12 +188,14 @@
 - 验证：本地 `npm run typecheck` 0 错；`npm audit --omit=dev --audit-level=high` 0 漏洞。
 
 ### 备份演练脚本 psql URI 兼容（Backup Restore Drill job 首跑即挂）
+
 - `scripts/backup-restore-drill.sh` 把 Prisma 风格连接串（`?schema=public`）直接交给
   psql/pg_dump/pg_restore，libpq 以「invalid URI query parameter」拒绝。
 - 修复：移植 `scripts/backup-db.sh` 既有 `normalize_pg_url`（urllib 剥 schema 参数，
   凭据/主机/库名原样保留），入口统一清洗后全脚本生效。
 
 ### E2E 首跑修复
+
 - admin.spec「等 X Collection 分类选项」超时 ×2 轮：prisma/demo-catalog.ts 9 月底
   法务中性化（虚构品牌）后，本地旧库残留旧分类名掩盖了问题，CI 全新种子必挂。
   断言正则改为真实种子名（Ox Collection / Ox Essentials）。
@@ -72,6 +206,7 @@
   上传基线工件供维护者覆盖提交。**基线约定：以 CI 平台（Linux）产出的为准**。
 
 ### Docker 冒烟首跑修复（Final Docker Build & Start Smoke）
+
 - `docker build` 内 `next build` 类型检查报 TS2307：playwright.config.ts import
   `tests/helpers/global-setup`，而 `.dockerignore` 排除了整个 tests/ 目录。
   此前该 job 因上游 e2e 失败一直被 skip，R5 加固引入该 import 后首次真跑才暴露。
@@ -86,13 +221,13 @@
   `src/lib/faq-defaults.ts`（seed.ts 的跨目录 import），并补 `.bin/tsx` 链接。
 - compose 全栈冒烟（首次真跑）三连修：
   · `smoke-compose.sh` 演示模式兜底导出 docker-compose.yml 的 8 个 `${VAR:?}`
-    强制插值变量——db-backup 等服务不在 local overlay 覆盖范围，无 .env 的
-    干净环境（CI）在插值阶段直接拒绝；
+  强制插值变量——db-backup 等服务不在 local overlay 覆盖范围，无 .env 的
+  干净环境（CI）在插值阶段直接拒绝；
   · Dockerfile 补 `node_modules/@esbuild`（esbuild 运行时按平台解析二进制）与
-    种子所需 3 个 src 叶子模块（faq-defaults / channel-crypto-core / currency）；
+  种子所需 3 个 src 叶子模块（faq-defaults / channel-crypto-core / currency）；
   · docker-compose.local.yml 显式 `SEED_DEMO_ACCOUNTS=true`——容器内
-    NODE_ENV=production 会让种子默认跳过演示账号（生产护栏），冒烟的
-    admin@example.com 后台登录会失败。
+  NODE_ENV=production 会让种子默认跳过演示账号（生产护栏），冒烟的
+  admin@example.com 后台登录会失败。
   种子链路经「模拟镜像运行时布局」本地端到端验证（migrate deploy + db seed 全绿）。
 - 本地演示对象存储从 MinIO 换到 RustFS：MinIO 于 2025-10 官宣停发免费 Docker
   镜像，并把 Docker Hub 与 quay.io 上的存量镜像全部撤下（CI compose 冒烟实测
@@ -106,6 +241,7 @@
   手工双提交（Cookie + x-csrf-token 同值），不依赖 cookie jar。
 
 ### GitHub 仓库与 README 门面
+
 - README 顶部重做：CI/技术栈徽章、一句话定位、核心特性四象限（前台/后台/安全/工程化）、
   界面预览（Playwright 基线截图裁切后入 docs/screenshots/）、技术栈速览表；
   原有详细章节（目录结构/启动/部署/FAQ 等）全部保留。仓库 About 区配置描述与 topics。
@@ -117,6 +253,7 @@
 > 验证：typecheck 0 错 / 该文件 ESLint 0 问题 / 单测 **323/323**。
 
 ### 集合内页透明顶栏（collection-listing.tsx）
+
 - 原站现行机制（借代理直读 DOM + theme.css）：hero 声明 `[allow-transparent-header]`
   → 顶栏顶部时透明（--background 归零、负 margin 让 hero 垫底）；
   `:hover` / 滚动后 `.is-solid` / 导航弹层 `[open]` 恢复实心黑（0.2s 过渡）。
@@ -127,6 +264,7 @@
   回顶透明 / hero 顶边 y=0；首页保持实心（原站首页未声明透明，不跟风）。
 
 ### seed 覆盖事件复盘 + 契约修订（数据运营边界）
+
 - 现象：大爷此前把首页横幅配置为 Mens/Womens（banner-shop 实拍图），下午为补尺码表跑
   `npm run db:seed` 时被 `seedCategories` 的「权威同步」覆盖回注册表默认
   （ox 集合 + **近乎空白的占位图**：banner-ox* 平均亮度 211 / 方差 12 / 颜色桶 18，
@@ -134,9 +272,9 @@
 - **契约修订（prisma/seed.ts）**：4 个演示集合的字段分两类——
   · 结构字段（name/nameEn/description/sortOrder）：注册表持续同步（导航结构需随种子可复现）；
   · 视觉/运营字段（image/cardImage/homeSortOrder）：**已有分类一律不动**。
-    首轮「仅空值补填」实现被回放验证推翻——`homeSortOrder=null` 是运营的
-    「退出首页横幅」显式语义，不能当空值回填（ox-collection 退出后被填回 1 与 Mens 撞位）。
-    最终口径：**含 null 在内，既有库的图与横幅次序完全归后台**；仅 create（新库/新集合）给默认。
+  首轮「仅空值补填」实现被回放验证推翻——`homeSortOrder=null` 是运营的
+  「退出首页横幅」显式语义，不能当空值回填（ox-collection 退出后被填回 1 与 Mens 撞位）。
+  最终口径：**含 null 在内，既有库的图与横幅次序完全归后台**；仅 create（新库/新集合）给默认。
 - 配置恢复（走管理 API，含缓存失效）：Mens=左(1)+shop-1、Womens=右(2)+shop-2、
   ox 两集合退出横幅；seed 连跑三轮回放配置零漂移；首页实测 Mens/Womens 横幅 +
   实拍图 + 占位图残留 0。
@@ -147,6 +285,7 @@
 > 验证：typecheck 0 错 / qa:static 三门禁 / 单测 **323/323** / 集成 **172/172** 全绿。
 
 ### 页脚露白（FOUC 帧级定位）
+
 - **dev 专用 FOUC 骨架兜底**（`src/app/layout.tsx`）：dev 下 Turbopack 的 CSS 由 JS chunk 注入、
   不阻塞首帧——露白帧实测 `stylesheets=0`、容器 `display:block`，`flex/min-h-screen` 均未生效 →
   页脚紧跟内容、下方露 body 白底（帧级探针：/collections 607px、/cart 705px 各 1 帧；另有 `<p>`
@@ -156,6 +295,7 @@
   per-request nonce CSP。帧级探针验收：10 页 × 全程采样 **0 露白帧**。
 
 ### 尺码表数据回填（数据运营漏洞）
+
 - 根因：**9-26 尺码表注册表迁移后从未重跑 seed** → 28 品 `sizeChart` 全空 →
   PDP 条件渲染（有数据才渲染）永远不成立。跑幂等 `npm run db:seed`：
   补填 **15 个服装品**（T恤/卫衣/连帽衫/童装；帽/杯/袜无表——与原站品类边界一致）。
@@ -164,6 +304,7 @@
 - 后台可编辑性实测：API PUT 加行 → 前台即时出现 → PUT 还原 → 前台恢复（数据驱动，零硬编码）。
 
 ### 全仓四维体检（大爷点名：bug / 硬编码 / 数据孤岛 / 死代码）
+
 - **bug**：verify 全绿 + 集成 172 全过（本轮 6 文件改动后回归）。
 - **硬编码**：品牌名/邮箱/电话全走 settings/env 令牌（唯一兜底 `PLACEHOLDER_BRAND`）；
   qa:hardcode 门禁通过；页脚版权 `{siteName} © {year}` 动态。
@@ -174,6 +315,7 @@
   src 无 `console.log` 调试残留。
 
 ### 工程化
+
 - `.gitignore` 新增 `release/`（源码交付包输出目录）。
 
 ## 2026-10-07（二）· PDP 售罄样式与放大光标逐字对齐原站（代理实测取证）
@@ -182,6 +324,7 @@
 > 直读原站 `theme.css` 与浏览器**计算样式**（含 ::before），全部按实测值复刻。
 
 ### 售罄色卡斜杠（buy-panel.tsx）
+
 - 原站 `.color-swatch.is-disabled::before` 实测：`linear-gradient(to right bottom, …)` 色带
   → **正斜杠「/」**、1px（`calc(50%±.5px)`）；未选中线色 `rgb(221,221,221)`(#DDD)、
   选中 `currentColor`(#1C1C1C)——**原站从不用白线**（此前的「对比色白线」是错的）；
@@ -190,12 +333,14 @@
 - 同步修正注释口径（rotate -45° = 正斜杠「/」）。
 
 ### 规格下拉（variant-select.tsx）
+
 - **面板黑底白字**（bg-foreground / 售罄灰字 text-background/60）+ **售罄文案靠右**
   （规格名居左 justify-between，弃「M — 售罄」内联）——大爷实拍指出的原站形态。
 - 单测断言同步（variant-select.test.ts：售罄靠右独立渲染，防回退旧格式）。
 - 注：到货提醒弹窗内为原生 `<select>`，option 行右对齐受 OS 渲染限制，保持内联。
 
 ### 放大光标（gallery.tsx）
+
 - 抓取原站资产 `cursor-zoom-in.svg`：**36×36 实心白圆(#ffffff) + 居中黑色加号(#1c1c1c)**，
   热点 18,18 —— 大爷描述的「实心白圆中间黑色+号」。替换此前「圆+手柄」放大镜 SVG；
   path 数据与原站逐字一致，页面计算样式实测对齐。
@@ -231,7 +376,7 @@
 - **`CRON_ENABLED` 死开关落地**：该变量此前全仓无读取方，文档承诺的
   「维护/迁移窗口可关闭」不成立（订单超时/对账/结算照跑写库）。
 - **`.env.test` 出库**：含测试库连接串与弱密钥却被 git 跟踪 —— 已 `git rm --cached`
-  + 补 `.gitignore` + 新增 `.env.test.example` 模板。
+  - 补 `.gitignore` + 新增 `.env.test.example` 模板。
 - **CI 接入 `qa:static` 门禁**：硬编码扫描/顾客可见错误文案语言/静态死链此前零 CI 门禁。
 - **补齐 7 个外键索引**（migration `20261005100000_add_missing_fk_indexes`）：
   PostgreSQL 不为 FK 自动建索引，`groupBy fromUserId`、物流方式删除计数等曾走全表扫。
@@ -341,7 +486,6 @@ CI 加备份恢复演练｜PDP 缓存｜user/export 等限流缺口｜settings G
 - 验证：typecheck 0 错、单测 310/310、分销集成 43/43、支付/调度/下单/资金
   集成 32/32 全绿。
 
-
 ## 2026-10-01（四）· 分销系统衔接稳健性审核 + 工程化落地检查（大爷点名「分销能不能稳健地跟主站衔接好」）
 
 ### 分销 ↔ 主站衔接：审核通过（无需改动）
@@ -428,6 +572,7 @@ Black 的图（组合图配置驱动，不硬编码属性名）。
 - 大表弹层路径直接发 variants → 一切正常（「唯独弹层的能用」）
 
 ### 修复
+
 1. `handleSubmit` payload 补回 `variants: values.variants ?? []`
 2. 前端 zod schema（`productFormSchema`）的 variants 补 `expectedStock` 声明——
    zodResolver 默认 strip 未知字段，不声明则 draft→variants effect 写入的
@@ -469,6 +614,7 @@ DB 变体 6→7 落库；重开表单预填 7（不再恢复旧值）；商品�
 （103 个 admin 路由 RBAC 逐一验证零缺失；行锁/幂等/防超卖/资金链路完整）。
 
 ### P1 商业逻辑（已修）
+
 - **后台编辑 variants 复活超卖（全项目离 P0 最近的洞）**：PUT 此前 deleteMany
   全量替换 + 按「表单加载时」快照重建——管理员打开表单后顾客下单扣减，保存时
   （哪怕只改标题）快照把已卖库存复活 → 超卖；多管理员并发编辑后保存者整体覆盖。
@@ -501,6 +647,7 @@ DB 变体 6→7 落库；重开表单预填 7（不再恢复旧值）；商品�
   `[status, updatedAt(sort:Desc)]` 索引（db push 已落库）。
 
 ### P2 明显 bug（已修）
+
 - **下单清购物车按 productId 整删**：同商品 Size S + M 两行只下单 S → M 行也被
   误删。改按 (productId, attributesKey) 逐行匹配。
 - **mock 渠道支付死循环**：「PAYMENT_MODE=stripe + 后台启用 mock 渠道 +
@@ -536,6 +683,7 @@ DB 变体 6→7 落库；重开表单预填 7（不再恢复旧值）；商品�
   TypeError 下单不可用。回退 randomToken（getRandomValues 不受 secure context 限制）。
 
 ### 体检后 verify 恢复全绿
+
 此前 `npm run verify` 实际挂在 qa:error-lang（5 处顾客可见错误文案硬编码中文，
 见上一条目）与 qa:hardcode（bcrypt hash 误报）。两处修复后：
 **tsc 0 · verify exit 0 · 单测 28 文件 301/301 · 集成 21 文件 172/172**。
@@ -642,6 +790,7 @@ UI 实测 **7/7**（两种存量商品弹层出现、输入框数量正确、存
 ## 2026-09-28（日）· 首页/分类横幅换原站 hero + 商品页 404 事故复盘
 
 ### 横幅本地化（大爷：「把横栏图也加上去」）
+
 - 新增 `scripts/fetch-shop-banners.mjs`：抓原站首页 hero（`X_Model_v4.jpg`
   1440×807 与 `xAI_Model.png`，均 16:9）→ sharp 压到宽 2400 / jpeg q88 →
   落盘 `public/images/demo/banner-shop-{1,2}.jpg` → 4 个分类的
@@ -652,6 +801,7 @@ UI 实测 **7/7**（两种存量商品弹层出现、输入框数量正确、存
   而商品图在 `cdn.shopify.com`（本身可达）故可直接下载——两者差异就在域名。
 
 ### 事故复盘：加 ProductVariant 后 dev server 未重启 → 全部商品页 404
+
 - 现象：商品详情页全部 404（「我们找不到您要访问的页面」）
 - 根因：`npx prisma generate` 重新生成了 Client，但 **dev server 进程仍持有旧
   Client 模块**（Node require 缓存）→ `include: { variants: ... }` 运行时报
@@ -667,11 +817,13 @@ UI 实测 **7/7**（两种存量商品弹层出现、输入框数量正确、存
 > 大爷要求：「把商品的图片都换成原网站的」「下载到本地，不要用网上的 url」「主要看效果」。
 
 ### 关键突破：curl 过不去、浏览器过得去
+
 本机命令行到 `shop.x.com`（SpaceX/xAI 官方商店，Shopify 托管）被 TLS reset（HTTP 301
 强制 HTTPS、服务端代理工具与 web_fetch 均不通），但 **Playwright Chromium 走系统
 VPN → 200**（实测 title「Official SpaceXAI Shop」）。据此用浏览器上下文抓取。
 
 ### 落地
+
 - 新增 `scripts/fetch-shop-images.mjs`：浏览器内 `fetch /products.json` 取全量商品与
   图片 URL → 按**品类关键词**（tee/hoodie/hat/beanie/tumbler/sock/shirt）把原站商品池
   映射到本地演示商品（同品类轮转，避免 T 恤配帽子）→ 逐图下载（浏览器上下文带
@@ -684,6 +836,7 @@ VPN → 200**（实测 title「Official SpaceXAI Shop」）。据此用浏览器
   （不硬塞无关图）
 
 ### ⚠️ 合规口径（必须遵守）
+
 这些图片版权归原站所有，**仅可用于内测看效果**。商业发布前必须替换为自有素材或取得
 授权——已写入 `docs/COMMERCIAL_DIAGNOSIS_2026-09-28.md` 上线前置清单与本节。
 
@@ -692,6 +845,7 @@ VPN → 200**（实测 title「Official SpaceXAI Shop」）。据此用浏览器
 > 承接同日八维度诊断报告第四节待办清单，本轮清掉其中影响交付使用的项。
 
 **资金 / 库存正确性**
+
 - **迟到支付第三条静默路径**（订单审计缺陷3）：`markOrderPaid` 此前对任何非
   PENDING_PAYMENT 状态静默返回 —— 当 `paymentSessionId` 落库失败（尽力写
   `.catch(()=>{})`）时，已取消单收到到位支付既进不了兜底分支也不退款不告警
@@ -710,6 +864,7 @@ VPN → 200**（实测 title「Official SpaceXAI Shop」）。据此用浏览器
   PROCESSING|SHIPPED，引导先拦截包裹再取消。
 
 **可用性 / 合规**
+
 - **提现申请通知管理员**（运营审计 5-1）：提现是纯资金出账，此前只写审计 ——
   申请躺在列表无人知、客户等钱。现 `notifyAdmins` 带深链。
 - **订单导出补商品明细**（运营审计 4-1/4-2）：此前 CSV 不含 items，无法拣货/对账/
@@ -722,13 +877,16 @@ VPN → 200**（实测 title「Official SpaceXAI Shop」）。据此用浏览器
   60s 列表仍显示可买（与未缓存 PDP 自相矛盾）。现下单成功后 `invalidateProductsCache`。
 
 **依赖安全**
+
 - **next 16.3.3 → 16.3.6**（安全审计）：CVE-2026-94545 `next/og` ImageResponse RCE
   （Critical）。本项目当前未使用该 API（暴露 0），升级零代码成本消除潜在风险。
 
 ### 验证
+
 tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅
 
 ### 仍在报告第四节待办（不影响收款与履约）
+
 管理员重置密码/找回密码失败的用户通知 · 邮件 FAILED 后台可见 · 集合归属后台入口 ·
 `descriptionEn` 写入路径 · 慢查询下推（仪表盘/分类树/用户详情）· `/metrics` 与
 outbox 积压可观测 · 构建标识与镜像制品 · 备份异地与 PITR · SEO metadata/sitemap ·
@@ -740,6 +898,7 @@ outbox 积压可观测 · 构建标识与镜像制品 · 备份异地与 PITR ·
 > 我不是要的 demo 项目，而是完全可以交付使用的。」
 
 ### 诊断方法
+
 八维度并行深查（资金链路 / 订单库存履约 / 用户认证权限 / 运营后台 / 前台体验 /
 安全 / 性能可观测 / 运维部署）+ 主代理自查（环境变量、迁移状态、**商业数据不变量
 SQL 实测**、空库迁移实测、生产依赖审计）。完整报告：
@@ -748,6 +907,7 @@ SQL 实测**、空库迁移实测、生产依赖审计）。完整报告：
 ### 修复（全部已验证）
 
 **资金安全（3 项）**
+
 - **Stripe 通用回调缺 `payment_status` 校验**：异步支付方式（SEPA/Boleto/OXXO/
   Klarna）在客户提交收银台瞬间即发 completed（未到账）→ 此前直接置 PAID 并发货
   = 凭一张凭证白拿货。现与 webhook 同口径校验，未到账返回 `skipReason`
@@ -757,6 +917,7 @@ SQL 实测**、空库迁移实测、生产依赖审计）。完整报告：
   与订单审计报告的第三条静默路径一并列入待办（见报告第四节 P1）。
 
 **订单 / 库存**
+
 - **下单幂等键未接线**（上一轮功能失效点）：schema/service/前端都接了，
   `POST /api/orders` 逐字段转调漏传 → `idempotencyKey` 恒 NULL、唯一索引形同虚设，
   双击仍开两张单各扣一份库存。已补传。
@@ -764,6 +925,7 @@ SQL 实测**、空库迁移实测、生产依赖审计）。完整报告：
 - 后台 tracking 接口改走 `serializeOrder`（此前把游客单 `accessToken` 返回给 staff）。
 
 **安全（2 高危 + 3 中危）**
+
 - **JWT 跨用途混用（高危）**：邮箱验证 token 与 access token 同密钥且 access 侧
   不校验用途 → 任何拿到验证邮件链接的人获得 **24 小时**会话，且 logout/吊销全部
   会话都杀不掉。现 access token 携带并强制校验 `purpose:"access"`。
@@ -778,30 +940,35 @@ SQL 实测**、空库迁移实测、生产依赖审计）。完整报告：
 - **PII 进日志**：收件人邮箱明文落日志 → mail 层脱敏 + pino `redact` 兜底。
 
 **部署（P0 阻断）**
+
 - **Dockerfile 入口引用已删除脚本** `scripts/wait-for-db.mjs`（3a1ff5f 删除脚本时
   未同步 Dockerfile）→ `&&` 链首段失败，**docker compose 生产与演示两条路径全部
   起不来**、CI docker-smoke 必红。已去掉外部等待脚本（compose 已有
   `depends_on: service_healthy`），迁移失败即退出由 restart 策略重试。
 
 **体验**
+
 - 空分类页 / 首页商品区 / 集合索引**零空态**（0 商品时页面只剩标题 + 空白）→
   三处补双语空态文案。
 - 375px 搜索浮层双栏溢出（右栏只剩 45px）→ 小屏单栏；筛选抽屉 400px 宽于视口 →
   `w-[min(400px,100vw)]`。
 
 ### 实测健康项（交付信心依据）
+
 商业不变量 SQL 7 项**全部 0 违规**（金额恒等式/库存负数/paidAt 缺失/取消单有 paidAt/
 孤儿订单项/退款超额）· 空库 41 迁移全量应用（36 表）· 生产结构库零漂移 ·
 `npm audit --omit=dev` 0 漏洞 · 双探针 healthz 200 · 鉴权 105/105 覆盖 ·
 26 处 raw SQL 全参数化 · 上传/CSRF/CSP/密钥加密逐项通过。
 
 ### 待办（不阻断收款履约，见报告第四节完整清单）
+
 迟到支付第三条静默路径 / 预售多行库存记数 / COD 已发货退款语义 /
 管理员改密无通知 / 改价改库存无值级留痕 / 佣金提现导出无审计 / 邮件失败不可见 /
 集合归属无后台入口 / 订单导出丢明细 / 缓存失效 / 慢查询下推 / 无 metrics /
 无构建标识 / 备份异地 / SEO metadata / next 升 16.3.6。
 
 ### 验证
+
 tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库迁移 ✅
 
 ## 2026-09-28（日）· 【定调不做 · 勿再添加】评价系统与收藏夹已完整移除（大爷指令）
@@ -830,12 +997,13 @@ tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库
 - **i18n**：shop-i18n / admin-i18n 的评价与收藏词条删除（i18n 卫生测试双向零残留）
 - **测试**：`reviews-favorites.test.ts` 删除（对应 8 用例下线）
 - **验证**：tsc 0 错 · 全局 grep 零残留引用（`review.service|favorite.service|
-  ratingAvg|ratingCount|ReviewStatus|Review[/Favorite[` 全部 0）· 单测 284/284 ·
+ratingAvg|ratingCount|ReviewStatus|Review[/Favorite[` 全部 0）· 单测 284/284 ·
   集成 172/172（回到不含评价用例的基线）· build ✅ · dev server 冒烟全绿
 
 ### 保留说明（与本移除无关，勿混淆）
 
 同批次引入的**边界审计修复与分销口径统一刻意保留**（与评价/收藏无耦合）：
+
 - `Order.idempotencyKey`（下单幂等，防双击重复建单）
 - `Address.contentHash`（地址簿内容去重 + 上限 + 限流）
 - 分页 page 上限 / P2002→409 映射 / 游客购物车上限
@@ -846,7 +1014,6 @@ tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库
 > ⚠️ **本条目中的「评价系统」与「收藏夹」部分已作废**：大爷定调这两项**不做**，
 > 已按上一条目完整移除（代码 + 数据库 + 文档零残留）。本条目其余部分
 > （边界洞根治、分销口径统一、币种下拉样式）**仍然有效**。后续勿再引入评价与收藏。
-
 
 > 大爷要求：「子智能体很多没完成，是不是偷懒了，要彻底解决所有问题检查」
 > 「评价系统/收藏夹是没有的」「把上面没有做完的任务做完，中途中断很多次了，不要有遗漏」
@@ -865,7 +1032,7 @@ tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库
   （前台即时不可见 + 聚合同步），`/admin/reviews` 页面 + 侧边栏入口 + 审计日志
 - **前台**：PDP 评分概览（★4.8 · 36 条，点击锚点跳评价区）+ 评价列表（服务端渲染，
   姓名脱敏「张*」）+ 订单详情「写评价」区块（可评行清单 + 星级表单 + 已评价徽标）
-  + `/account/reviews` 我的评价（含删除）
+  - `/account/reviews` 我的评价（含删除）
 - **SEO**：商品 JSON-LD 输出 `aggregateRating`（有真实评价才输出，不伪造）
 - **通知**：新评价 notifyAdmins 站内通知（含后台深链）
 - **测试**：`reviews-favorites.test.ts` 6 用例（未收货拒评/归属校验/公开可见+聚合/
@@ -883,10 +1050,11 @@ tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库
 
 此前创建订单**无任何幂等兜底** —— 双击下单 = 两张单各扣一份库存（对比：支付/退款
 链路幂等完整，唯独创建链路裸奔）：
+
 - **订单幂等键**：`Order.idempotencyKey @unique` + 前端 `crypto.randomUUID()` 随单提交
   （失败重试复用同一 key，跳转后自然失效）；服务端撞唯一约束 → 事务已回滚 → 回读
   首张单返回（真幂等，不重复扣库存）；老客户端不传 key 为 NULL 不受约束
-- **地址防重**：`Address.contentHash`（sha256 规范化内容，剔除 isDefault）+ 
+- **地址防重**：`Address.contentHash`（sha256 规范化内容，剔除 isDefault）+
   `@@unique([userId,contentHash])` + 创建/更新双路径写入 + 撞约束转 400 诚实提示 +
   **地址簿上限 20 条** + 限流 10 次/分钟（此前无限流、无上限、无去重）
 - **分页上限**：`parsePagination` page 封顶 1e6（此前 page=1e18 → skip 超 int64 →
@@ -900,6 +1068,7 @@ tsc 0 · lint 0 error · 单测 284/284 · 集成 172/172 · build ✅ · 空库
 
 总览页（毛额）vs 我的佣金（毛额）vs 账户余额（净额）三处勾稽不上 —— 部分退款冲正后
 管理员与分销商看到的佣金数互相矛盾：
+
 - `computeAdminOverview` 桶改净额（计提 − 冲正），与同文件 getAdminReport 口径统一；
   REVERSED 桶保留原额作「已冲正」展示
 - `listMyCommissions` 行下发 `reversedAmount/reversedSettle` + 前端显示净额并附
@@ -962,6 +1131,7 @@ not-found/admin-error 全存在 ✓；管理端共享 ConfirmDialog 统一 loadi
 但只有 Stripe 落库 sessionId；渠道化支付（支付宝/微信/银行卡/PayPal）此前命中
 「非 PENDING_PAYMENT 静默返回」+ 网关回 success = **钱被收走、货已回补给他人、
 不退款、无告警**。
+
 - 修法：notify 路由在金额校验后拦截 CANCELLED 单 → 全额原路退款
   （provider.refund + 固定幂等键 `late-paid-{orderNumber}`）；成功/受理回
   success（网关停止重试），失败回 fail（网关重发回调 = 自动重试退款）+
@@ -973,6 +1143,7 @@ not-found/admin-error 全存在 ✓；管理端共享 ConfirmDialog 统一 loadi
 
 管理端分销总览「待打款合计」= Σ 各结算币种的 withdraw.amount，字段名却叫
 amountCny——**USD 分销商提 $100 会被当成 ¥100 计入**，管理员审批直觉被误导。
+
 - 修法：`withdraw_records` 新增 `amountCny`（申请时汇率快照固化，同佣金计提
   模式）；applyWithdraw 复用限额校验已算好的 cnyPerUnit 折算写入；总览聚合
   改 `_sum amountCny` 跨币种安全加总。行级列表页仍按原币种+币种列展示（诚实）。
@@ -1025,6 +1196,7 @@ amountCny——**USD 分销商提 $100 会被当成 ¥100 计入**，管理员�
 
 16 个演示品的尺码表此前内置在前端注册表（size-chart-data.tsx）：后台编辑器
 为空时前台仍显示内置表；商品删除后表成幽灵数据。五步迁移到 DB 单一事实源：
+
 1. 数据迁至 `prisma/size-charts.ts`（seed 数据归属 seed）；
 2. seed 创建演示品时携带 sizeChart + 既有库补填循环（幂等：仅 sizeChart 为
    null 才写，运营已编辑的值绝不覆盖；**补填逻辑在 FORCE_RESEED 守卫外**，
@@ -1113,6 +1285,7 @@ amountCny——**USD 分销商提 $100 会被当成 ¥100 计入**，管理员�
 ### 四、性能与容量审计（50 万订单量级）
 
 **索引批（两个 migration，六组索引）**：
+
 - `orders (paidAt)`——全 schema 此前没有任何 paidAt 索引，而资金统计/对账
   全靠它过滤；`orders (isUnread, createdAt desc)`——运营默认视图的复合排序
   此前只能 50 万行 seq scan + top-N sort；
@@ -1139,6 +1312,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ### 五、测试基建加固（审计修复钓出的连锁问题）
 
 汇率熔断（上一轮修复）在测试环境误触发，暴露两个基建缺陷并修复：
+
 - **集成测试外网依赖**：seed 新增汇率台账基线（fx.rates + fx.ratesAt，与
   FALLBACK_RATES 同源维护）——live 源不可用时下单/计提走 db 回退且台账
   新鲜 → 熔断放行，**集成测试从此不依赖外网汇率源**；生产首次部署也有了
@@ -1260,9 +1434,9 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ### 一、僵尸脚本（37 个文件，-631 行）
 
 - **早期 QA 手工探测脚本 32 个**（`scripts/qa/qa-*.mjs`）：被 Playwright e2e
-  + vitest 集成测试全套取代，且经引用链分析零可达（npm scripts 入口 +
-  文档活指引均无）。**保留 10 个有 npm 入口的**（`qa:hardcode`/
-  `qa:error-lang`/`qa:links:static` 三件套更是 `verify` 门禁链的组成部分）。
+  - vitest 集成测试全套取代，且经引用链分析零可达（npm scripts 入口 +
+    文档活指引均无）。**保留 10 个有 npm 入口的**（`qa:hardcode`/
+    `qa:error-lang`/`qa:links:static` 三件套更是 `verify` 门禁链的组成部分）。
 - **一次性/遗留脚本 5 个**：`start-dev-db.mjs`（embedded-postgres 依赖根本
   不在 package.json，跑不起来的「遗留路径」）、`wait-for-db.mjs`、
   `seed-faqs.ts`（FAQ 种子已并入 `prisma/seed.ts`）、`gen-demo-images.mjs`、
@@ -1363,7 +1537,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   展示换算与结算收款解耦（可展示 CNY 换算但只收 USD）。
 - **新服务 `currency-config.service.ts`**：首读幂等播种内置清单（此后以表为
   准）；表故障时前台回退内置清单（不白屏）、支付校验跳过（不挡卖货）。
-- **API**：`GET /api/currency/list`（前台选择器数据源）+ 
+- **API**：`GET /api/currency/list`（前台选择器数据源）+
   `GET/POST/DELETE /api/admin/currency/config`（增删改，全审计留痕）。
 - **后台「货币与汇率」卡片升级**：币种增删表单（ISO 4217 校验）+ 每行
   「前台展示/允许支付」双开关 + 删除按钮，汇率快照/刷新/覆写功能保持不变。
@@ -1377,7 +1551,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ### 四、分销结算：账户级结算币种（打通「非人民币区域分销」）
 
 - **账本口径升级**：`commission_logs` 新增 `settleCurrency / amountSettle /
-  reversedSettle`（计提时按**受益人账户的结算币种**折算并固化，之后汇率波动
+reversedSettle`（计提时按**受益人账户的结算币种**折算并固化，之后汇率波动
   不影响已计提的账）；`distributor_accounts` 新增 `settlementCurrency`（默认
   CNY，与历史数据完全兼容）；`withdraw_records` 新增 `currency`（申请时快照）。
 - **存量回填**（迁移 SQL 内完成）：历史流水 `amountSettle = amountCny`、
@@ -1417,7 +1591,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   E2E shop 全链路 **3/3**（此前失败纯因 chromium 未安装，环境问题非代码）；
   `tsc` 0 错；`lint` 0 错 14 警（本轮改动零新增）。
 - 迁移：`20260924140000_multicurrency_distribution_commerce`（六处 schema 变更
-  + 三段存量回填，`prisma migrate deploy` 一次到位）。
+  - 三段存量回填，`prisma migrate deploy` 一次到位）。
 
 ## 2026-09-23（三）· 邮件服务从「只读状态卡片」升级为「后台可配的真功能」（梦哥）
 
@@ -1494,19 +1668,19 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 
 ### 三、上线自检页（原「外部阻塞」的工程化交付）
 
-``/admin/launch-readiness``：把「能否开门做生意」的条件集中成可核对清单。
+`/admin/launch-readiness`：把「能否开门做生意」的条件集中成可核对清单。
 每项都来自**真实检测**（渠道就绪状态、邮件通道状态、env 实际值、DB 查询），
 无法从应用侧检测的（DNS SPF/DKIM、备份策略、证书）**不列**（宁缺勿滥）：
 
-| 项 | 级别 | 检测内容 |
-|---|---|---|
-| 收款通道 | 阻塞 | 「已启用 + 已配置 + 网关就绪」的渠道数；区分「填了密钥但网关未接入」 |
-| 邮件通道 | 阻塞 | `getMailStatus().deliverable`（未配置时全站邮件只写日志） |
-| 管理员密码 | 阻塞 | 种子账号 `admin@example.com` 是否从未改密（默认密码是公开信息） |
-| 站点地址 | 警告 | `SITE_URL` 是否仍是 localhost/占位域名（影响邮件链接、支付回调、SEO） |
-| 密钥守卫 | 警告 | `REQUIRE_STRONG_SECRETS`（与 mock 支付守卫同一开关） |
-| 文件存储 | 警告 | `STORAGE_DRIVER`（本地磁盘在多实例/容器重建下会丢文件） |
-| 限流缓存 | 警告 | `REDIS_ENABLED`（未启用时限流退化为单进程内存） |
+| 项         | 级别 | 检测内容                                                              |
+| ---------- | ---- | --------------------------------------------------------------------- |
+| 收款通道   | 阻塞 | 「已启用 + 已配置 + 网关就绪」的渠道数；区分「填了密钥但网关未接入」  |
+| 邮件通道   | 阻塞 | `getMailStatus().deliverable`（未配置时全站邮件只写日志）             |
+| 管理员密码 | 阻塞 | 种子账号 `admin@example.com` 是否从未改密（默认密码是公开信息）       |
+| 站点地址   | 警告 | `SITE_URL` 是否仍是 localhost/占位域名（影响邮件链接、支付回调、SEO） |
+| 密钥守卫   | 警告 | `REQUIRE_STRONG_SECRETS`（与 mock 支付守卫同一开关）                  |
+| 文件存储   | 警告 | `STORAGE_DRIVER`（本地磁盘在多实例/容器重建下会丢文件）               |
+| 限流缓存   | 警告 | `REDIS_ENABLED`（未启用时限流退化为单进程内存）                       |
 
 页面给出结论横幅（几个阻塞 / 是否具备上线条件）+ 按严重度排序的清单 + 「去处理」跳转。
 **刻意不加 API 端点**：页面是 server 组件直调 service，避免再造一个无调用方的端点。
@@ -1541,6 +1715,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 多数只有 zh），因此**零翻译成本**，也避免「先翻译再迁移」的双重工作量与翻译偏差。
 
 **执行**：
+
 - 迁移 16 个页面、约 546 处用户可见文案到 `t()`；客户端组件注入 `useT()`，
   服务端组件（上线自检页）用 `getT()`。
 - 新增 `scripts/merge-admin-i18n.py`：扫描页面里新引入的 `t("…")` 中文词条，
@@ -1555,6 +1730,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - 词典累计新增 **403 条**；`tests/unit/i18n-keys.test.ts` 从红转绿（5/5）。
 
 **过程中踩到并修复的两个静默漏检**（都会让迁移"看起来完成"）：
+
 1. **prettier 去引号 + 只认 ASCII 的正则**：中文 key 是合法 JS 属性名，
    prettier 的 `quoteProps=as-needed` 会去掉引号写成 `加载佣金流水失败: { zh: … }`，
    而守卫与脚本读取词典的正则只匹配 `[A-Za-z_$]…` → 一条中文 key 都读不到，
@@ -1566,6 +1742,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
    已补齐这 11 条，并在 QA 脚本里加了「页面文本不得出现 `{…}` 字面占位符」的检测。
 
 **已知限制（如实登记，不伪造完成度）**：
+
 1. **`t()` 无插值能力**：`已冲正 ${formatMoney(...)}` 这类动态文案仍为中文拼接。
    规则页的 4 处用 `{占位符}` key + `.replace()` 表达（占位符名已与词典对齐）。
    若要彻底统一，需给 admin 的 `t` 增加参数替换（对齐 shop-i18n 的 `t(key, params)`）。
@@ -1649,6 +1826,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 时的快照口径**。
 
 **【P0】结算与冲正读事务外旧快照 → 双重入账 / 漏扣 / 状态复活**
+
 - 三条路径（`settleOrder` / `applyOrderReversal` / `reverseCommissionManually`）
   此前各自在事务外读流水的 `status`/`settledAt`/`reversedCny`，再按旧值算钱并回写旧
   `status`。修复：统一改为事务内 `FOR UPDATE` 锁流水行 → 用库内当前值决策。
@@ -1685,8 +1863,9 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 「先取最近 200 条流水再内存过滤」→ 改为原生 SQL 库内字段比较，不再受窗口限制。
 
 **追加修复（2026-09-23 第二轮，审计剩余 3 条 P2 中的 2 条）**：
+
 - **换绑重建子树的正确性与性能**：子节点此前只重算闭包表，`distLevel/distPath/
-  invitedById` 保持旧值 —— 「我的下级」按 `distLevel` 展示层级，换绑越深错得越多。
+invitedById` 保持旧值 —— 「我的下级」按 `distLevel` 展示层级，换绑越深错得越多。
   现在 BFS 中逐层同步这三个字段。同时把「每节点一个独立事务」改为**分块提交**
   （每 50 个节点一批，批内原子），中途异常不再留下「一半新链、一半旧链」的混合闭包
   （幂等，可整体重跑收敛）。改造中发现并修掉一个真实陷阱：批内未提交时
@@ -1798,6 +1977,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 > 大爷的要求：「把问题扼杀在交付使用之前，不要差不多，工程级落地」。
 
 ### P2-15 分销商等级 + 按等级差异化比例
+
 - `distributor_accounts.tier`（0=普通，1~10）+ `commission_rules.tierLevel`：
   **同作用域内「等级专用规则」覆盖「通用规则」**，未命中的等级回落到通用比例。
 - 关键实现细节：`getCommissionChain()` 现在把**每一环本人**的等级一并带出 ——
@@ -1808,8 +1988,9 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   「10% + 20% 顶到总上限 30% 时第三级被整体跳过」）。
 
 ### P2-12 团队业绩预聚合
+
 - 新增 `distribution_daily_stats`（分销商 × 日：订单数 / 销售额 CNY / 佣金 CNY / 团队人数快照）
-  + 幂等汇总作业 `rollupDistributionDailyStats()`：调度器每轮汇总最近 2 天，后台可手动重跑。
+  - 幂等汇总作业 `rollupDistributionDailyStats()`：调度器每轮汇总最近 2 天，后台可手动重跑。
 - `getTeamStats()` **优先读汇总表**（`source: "rollup"`），无数据时回落实时聚合（`source: "live"`）——
   页面永远有数，且口径由同一个作业写入，不会"报表和明细对不上"；明细页仍读实时表。
 - 汇总时**过滤已不存在的用户**：`order_attributions.distributorId` 是无外键的历史快照，
@@ -1817,25 +1998,30 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   （集成测试真实复现并修复）。**+1 条集成用例**（包含幂等重跑断言）。
 
 ### P1-11 推广海报（SVG 分享图）
+
 `GET /api/distribution/my/poster`（`?download=1` 带附件头）服务端直出 **1080×1620 海报**：
 品牌名（读站点设置，多语）+「分享有礼」+ 大二维码 + 推广码 + 专属链接 + 合规提示。
+
 - 二维码以**嵌套 `<svg>` + 原 viewBox** 内联（最初按固定 scale 变换，实测二维码被缩成一小块 —— 已修）；
 - 文案由服务端按语言固化（海报是脱离应用的图片，不能依赖前端 i18n 运行时）；
 - 不引入 sharp/canvas：SVG 矢量、体积 ~3.6KB，手机端可长按保存/转发。分销中心推广码卡新增「下载推广海报」。
 
 ### P2-14 并发正确性与大团队性能（"钱不会被算两遍"的硬证据）
+
 - **并发结算同一订单 5 次** → 每位受益人只入账一次（断言余额增量 == 该流水净额，而不是 5 倍）；
 - **并发按 50% 冲正 5 次** → 累计只冲一半、状态不变、余额只扣一次（CAS 条件更新生效）；
 - **1000 人团队**（300 一级 + 700 二级，闭包 2000+ 行）：闭包查询 / 团队统计 / 佣金链解析
   全部在时间上界内（实测 757ms 完成整组）。
 
 ### P2-13 分销配置与佣金规则缓存（Redis → 内存自动降级）
+
 配置与启用规则是这条链路上最热的读（每次绑定/归属/计提/提现都读），改为走 `lib/cache`：
 **写时精准失效**（`saveDistributionConfig` 与后台规则增删改均调用 `invalidateDistributionCache()`），
 不靠 TTL —— 否则"刚把比例改成 8%、新订单还按 10% 算"在生产上极难排查；规则额外保留 60s TTL 兜底
 （防脚本/运维绕过接口改库）。**刻意不缓存任何"钱"的视图**（余额/佣金/团队业绩）：这些数字必须实时可信。
 
 ### P1-8 管理后台四个运维视图 + 换绑审核
+
 - **人工冲正单条佣金**：`POST /api/admin/distribution/commissions/[id]/reverse`（金额可部分，
   原因必填）。用于刷单认定 / 客服赔付 / 错单纠正等自动冲正覆盖不到的场景，与自动冲正共用
   同一套账本口径（增量 + CAS + 已入账部分扣回，可为负=挂账），幂等且留审计。
@@ -1852,6 +2038,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   **+2 条集成用例**（审核流三个断言 + 人工冲正扣账与防重复）。
 
 ### P1-9 佣金规则：固定金额返佣 + 生效期
+
 - `commission_rules` 新增 `mode`（RATIO | FIXED）与 `fixedAmount`：支持「每单固定返 X」
   与「按比例返 Y%」两种口径并存、逐级各自取值（迁移 `..._commission_rule_fixed_mode`）。
 - **固定金额同样受总比例上限约束**（换算等效比例）：否则"固定 5 美元"在 20 美元订单上
@@ -1862,6 +2049,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   分销商规则说明页同步展示"每单固定 X"与生效期。**+9 条单测**（含边界与混用）。
 
 ### P1-10 提现 KYC + 《分销规则》确认
+
 - 一期是**线下打款**，必须能核对到人：`withdraw_records` 落 `payeeName/payeeMethod/userEmail`；
   首次提现**服务端强制**实名（≥2 字）与收款方式，之后可省略并沿用上一次的值（减少重复录入）。
 - `distributor_accounts.termsAcceptedAt` 记录规则确认时间（提现前必须勾选，合规留痕），
@@ -1869,8 +2057,10 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - 后台提现审核页展示收款人/方式；本人列表也只回显账户尾号（页面可能被旁人看到）。**+2 条集成用例**。
 
 ### P0-1 部分退款按比例冲正
+
 原实现只在「整单变 REFUNDED/CANCELLED」时冲正 —— 部分退款后订单仍是 PAID，
 佣金**不冲**，等于给已退款的部分白付佣金。现在：
+
 - 比例 = 「累计已完成退款单金额 ÷ 订单应付金额」（订单整单退款/取消则 = 1）；
 - 流水新增 `reversedAmount/reversedCny` 记录**累计已冲正额**，每次只处理增量，
   并用 `reversedCny/reversedAmount` 作 CAS 条件更新 → **幂等 + 并发安全**；
@@ -1878,32 +2068,38 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - 退款审批接口即时挂钩 `distributionBridge.onOrderRefunded()`，每分钟对账继续兜底。
 
 ### P0-2 注销/删除用户不再级联删账本
+
 `commission_logs.toUserId`、`distributor_customer_binds.{distributorId,customerId}`、
 `withdraw_records.userId` 由 `Cascade` 改 **`SetNull`**，并新增
 `toUserName/toUserEmail/userEmail` **冗余快照** —— 用户注销（软删）或硬删（GDPR 抹除）后，
 佣金流水与提现凭证仍可对账、客服仍可追溯。
 
 ### P0-3 换绑重建整棵子树（修掉真实错账 bug）
+
 `bindCustomer` 的 **REBOUND 分支提前 return**，只有「首次绑定」分支重建闭包 →
 换绑后客户本人的新上级生效了，但**他下级的分销链仍指向旧上级**，之后下级产生的订单
 继续按旧链分佣（系统性错账）。现在新增 `rebuildSubtreeClosure()`：沿直接下级广度优先
 整体重算祖先链（集成测试覆盖到距换绑点两跳的第 3 层）。
 
 ### P0-4 历史订单不回溯归属
+
 新增 `SiteSetting.distributionEnabledAt` 启用时间基线：早于基线的订单
 **不用今天的绑定改写历史归属**，一次性标记为自然单（`archivedNatural` 计数可见）。
 
 ### P0-5 CRON 关闭也能结算（结算兜底）
+
 到期结算只由进程内调度器驱动，`CRON_ENABLED=false` 时佣金会永远停在「在途」。
 新增 `POST /api/admin/distribution/settle`（可指定订单强制结算，用于客诉加急），
 后台总览页加「结算到期佣金」按钮。
 
 ### P0-6 账户与流水一致性对账
+
 账户余额是物化汇总，此前只补漏记、不校验一致性。新增 `verifyAccountConsistency()`：
 按「已结算净额 − 已打款 − 在途冻结」推导应有余额，检出偏差并可**一键按流水口径修复**
 （`POST /api/admin/distribution/verify`，后台「对账校验 / 修复账户」按钮，幂等）。
 
 ### P1-7 分销通知（站内信 + 邮件）
+
 新增 `distribution/notify.service.ts`：佣金**结算到账**、佣金**冲正**、
 **提现**提交/通过/驳回/打款、**成为分销商** —— 站内信写中英双份，邮件走新模板
 `distribution-notice`（按站点默认语言渲染）。
@@ -1911,6 +2107,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 （实测把退款审批拖到 70 秒，已修）。消息中心新增 `distribution` 类型图标。
 
 ### 回归
+
 `tests/integration/distribution.test.ts` 新增 7 条 P0 用例（部分退款比例/幂等、
 硬删留痕、换绑子树、历史归属、强制结算、账户对账），全部通过。
 
@@ -1920,6 +2117,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 > 设计前提是「商城可以完全不知道自己装了分销」——见下面的接入面清单。
 
 ### 🟢 数据层（独立命名空间，只给 User/Order 加最小外键）
+
 - 新增 `DistributionRelation`（**闭包表**，支持无限级、depth=0 含自己）、
   `DistributorCustomerBind`（客户归属，`customerId` 唯一=数据库级「不可抢绑」）、
   `CommissionRule`（GLOBAL/CATEGORY/PRODUCT × 层级比例）、`CommissionLog`
@@ -1930,6 +2128,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - 依赖新增：`qrcode` + `@types/qrcode`（服务端渲染推广二维码 SVG，客户端零依赖）
 
 ### 🔌 与商城的唯一接入面（`src/server/services/distribution/bridge.ts`）
+
 - 商城**只** import bridge，从不 import 分销内部实现；bridge 内部**动态 import + try/catch**，
   任何分销故障都只记日志，绝不影响下单/支付/发货/退款
 - 新增 6 个调用点（全部加法、每个 1~3 行）：
@@ -1940,6 +2139,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   —— 商城行为与未装该模块逐字节一致
 
 ### 🟢 业务闭环
+
 - **推广与绑定**：人人有专属推广码/链接/二维码；`?ref=`/`?distributor_id=`/`?invite=` 三形态兼容，
   代理层签名 cookie（30 天归因窗口）防篡改；首次绑定定终身、复购只看绑定不看链接、
   已绑定客户**不可抢绑**（唯一约束兜底）、自然流量不归属不分佣
@@ -1956,6 +2156,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   邮箱 `a***@x.com`、姓名 `张**`、地址只给省市；间接下级只给汇总）
 
 ### 🖥️ 界面（入口形态按大爷 2026-09-20 反馈重做）
+
 - **不进主站左侧导航**：大爷反馈「左边单独给个我的推广入口是污染主站、里面什么都有太杂乱」，
   因此账户左侧导航**不列**该项（`account-nav.ts` 保持原样），只保留账户里的一张
   **分享小卡片**（`DistributionShareCard`，挂在 `/account/profile`）：
@@ -1995,6 +2196,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - 新增 API：分销商端 11 个（`/api/distribution/**`）+ 平台端 12 个（`/api/admin/distribution/**`）
 
 ### ✅ 验证
+
 - 纯函数单测 `tests/unit/distribution.test.ts` **30/30**（比例优先级、总比例封顶、自购、
   层级上限、闭包行去重、脱敏、推广码签名防篡改、开关默认值）
 - 集成测试 `tests/integration/distribution.test.ts` **19 例**（绑定/自动升级/闭包链路/不可抢绑/
@@ -2010,6 +2212,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ## 2026-09-20 · B-2 原站式找回密码（人工审批 → 临时密码 → 首登强制改密）
 
 ### 🟢 新功能（大爷明确要求，13.9 最大一块）
+
 - **数据层**：新增 `PasswordResetRequest`（`status` PENDING/APPROVED/REJECTED、`email` 快照、
   `note`、`handledById`/`handledAt`、`rejectReason`、`ip`）+ `User.mustChangePassword`
   / `User.passwordChangedAt`；迁移 `20260919233506_password_reset_requests`（dev/test 双库已应用）
@@ -2017,8 +2220,8 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   停用/注销中/已有在途申请一律同一句回执，响应体不含任何分支信号）+ 双限流（单 IP 3/min、
   单邮箱 3/h）+ 同账号仅一份在途申请；落库即 `notifyAdmins`（直达 `/admin/password-resets`）
 - **后台待处理**：新页 `/admin/password-resets`（侧栏「找回密码」，ADMIN 专属，紧跟消息中心）
-  + `GET /api/admin/password-resets`（状态/搜索筛选 + `pendingCount`）
-  + `POST /api/admin/password-resets/[id]`（approve/reject，要求 ADMIN）
+  - `GET /api/admin/password-resets`（状态/搜索筛选 + `pendingCount`）
+  - `POST /api/admin/password-resets/[id]`（approve/reject，要求 ADMIN）
 - **批准**：`src/lib/auth/temp-password.ts` 生成 **14 位强随机临时密码**
   （`crypto.randomInt` CSPRNG + 拒绝采样、剔除 `0O1lI` 混淆字符、必然含大小写/数字/符号以过
   `passwordSchema`）→ bcrypt 入库 + `mustChangePassword=true` + **吊销该用户全部旧会话** →
@@ -2033,6 +2236,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   无会话→登录页，无强制要求→渲染「无需改密」兜底态（避免与中间件形成重定向死循环）
 
 ### 🟠 文档同步（4 份主文档对齐 2026-09-20 代码）
+
 - `PROJECT_DEVELOPMENT.md`：新增 §2.11 Phase 12 注销闭环 / §2.12 Phase 13 照搬 /
   §2.13 B-2 / §2.14 后台能力同步 + ADR 9–13；§4 验证体系改为实测（32 文件 / 268 用例）
 - `QUICKSTART_2026-09.md`：技术栈/结构树/启动步骤/数据模型（含「**没有 ProductVariant 模型**」）/
@@ -2042,10 +2246,11 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - `PRODUCTION_CHECKLIST.md`：新增 §〇之二 本轮能力说明；§九限流值按 `rateLimit({...})`
   调用**逐条改正**（删掉不存在的「管理端 30/min、公开列表 120/min」）
 - 一并修正陈旧事实：`/admin/banners`+`pageBanners` 已删（首页横幅 = `Category.homeSortOrder`
-  + `bannerImage`）、`/admin/payments` 已被 Phase 10 渠道化取代、`embedded-postgres`
-  不在依赖中、法务页无独立模型（存 `SiteSetting`）
+  - `bannerImage`）、`/admin/payments` 已被 Phase 10 渠道化取代、`embedded-postgres`
+    不在依赖中、法务页无独立模型（存 `SiteSetting`）
 
 ### ✅ 验证（本轮实测）
+
 - tsc 0 错误；eslint 0 errors（17 warnings 全为存量，无新增）
 - vitest **32 文件 / 268 用例全绿**（含新增 `tests/unit/temp-password.test.ts` 6 例、
   `tests/integration/password-reset.test.ts` 8 例）；顺带修掉 `utils.test.ts` 里
@@ -2060,6 +2265,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 > 差异一律以**原站实测值**为准，不做估计。
 
 ### 🟠 对齐修复（全部实测验证）
+
 - **PDP 图库**：容器 `max-width: 1356px` 居中——原站 PDP 比其它页更早收敛；
   1280/1440/1920 三档缩略图左缘 48/90/330、大图 x/w 184/637、226/690、466/690
   全部逐像素吻合（此前全宽铺开，越宽偏得越多）
@@ -2085,6 +2291,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 - **登录/注册**：表单补 `method="post"`，修未 hydrate 时**密码泄漏到地址栏**
 
 ### 🟠 后台（大爷要求）
+
 - **用户删除**：新增 `DELETE /api/admin/users/[id]` —— 匿名化删除（复用注销
   approve 语义：发信→匿名化→停用→吊销会话→审计），护栏：不能删自己 /
   不能删最后一个管理员 / 已注销幂等
@@ -2095,6 +2302,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   （修「首页横幅次序」折行导致的错位）
 
 ### ✅ 验证
+
 - tsc 0 错、eslint 0 errors、vitest 254/254
 - E2E 15 用例（慢卷高负载下偶发 flaky，逐项单跑复核全过）
 - 游客结算全链路：加购→四步结账→下单（userId=null + contactEmail + accessToken）
@@ -2103,6 +2311,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ## 2026-09-18 · Phase 12 假功能通盘清查 + 账户注销申请前后台闭环
 
 ### 🔴 假功能清查结论（大爷指令：功能必须符合使用逻辑，不能有功能没有业务逻辑）
+
 - **唯一实锤半假功能**：账户注销申请——提交后只写审计日志 + 发确认邮件，admin 端
   零衔接（无通知/无筛选/无处理入口），用户申请石沉大海。本轮已彻底闭环（见下）。
 - **全站复查其余均为真实业务闭环**：改邮箱（验密码/唯一/吊销会话）、改密码、
@@ -2113,6 +2322,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
   导致误记为孤儿功能，未重复造轮子。
 
 ### 🟠 修复与新增（实测验证）
+
 1. **注销申请用户端**（schema 迁移 User.deletionRequestedAt）：
    - 提交：重复提交 409（防重复工单）+ 审计 + 双语确认邮件（附自助撤回指引）+
      notifyAdmins 站内通知 admin（「客户申请注销账户」直达 /admin/users）。
@@ -2141,6 +2351,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
      默认值把「生成慢」误报为失败。
 
 ### ✅ 验证
+
 - 集成测试 user-deletion 8/8（提交/409/撤回/409/通知落库/400/驳回恢复/匿名化+
   会话吊销 + 旧邮箱登录 401）；QA qa-phase12 22/22 ALL PASS（含旧会话被弹回
   登录页、DB 匿名字段核验、375px 无横向溢出）。
@@ -2154,6 +2365,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
 ## 2026-09-17 · Phase 11 六项业务整改（法务双语关联 / 注册防灌水 / 币种结算管理 / 客户细化 / 到货提醒商品卡）
 
 ### 🟠 修复与新增（实测验证）
+
 1. **法务内容与前台完全打通**（大爷指正：法务编辑内容与前端底部关联脱节）：
    - **根因修复**：readPolicy 对旧 string 值规范化为 {zh: 原值, en: 原值}（原实现
      中文被替换成内置默认 → 后台编辑中文前台永不生效，双语全同值无存量受害者）。
@@ -2192,12 +2404,14 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
      补库存 → 订阅 draft→notified + 邮件落盘验证（.mail-out 商品卡全部特征）。
 
 ### 🔵 回归（全绿）
+
 - typecheck 0 · eslint 0 errors · 单测 144/144（新增 restock 渲染 4 + 币种矩阵 2 +
   蜜罐 schema 3）· E2E 14/14（footer 变更后视觉基线 5/5 已更新）· qa-phase11 32/32。
 
 ## 2026-09-17 · 物流方式管理重做 + 支付渠道全接口预留（大爷指正两项）
 
 ### 🟠 修复与新增（实测验证）
+
 1. **物流方式创建体验重做**（大爷 2026-09-16：「创建方式不友好」）：
    - 原 6 输入框内联编辑 → 只读展示表 + 创建/编辑一体对话框：4 个快速模板
      （标准物流/特快专递/货到付款/全场免邮）、代号自动生成（英文名 slugify，
@@ -2227,6 +2441,7 @@ truncated 标记、keyset 游标）；无真 N+1（循环内 await 均为行锁/
      分支；seed + migrate 全渠道幂等建行（6 渠道排序固定）。
 
 ### ✅ 回归（全部通过）
+
 typecheck 0 错误 · eslint 0 errors · **单测 135/135**（新增 payment-channels
 10 项：注册表完整性/三态语义/格式校验）· **E2E 14/14**（shop 全链路 mock 支付
 零破坏 + 新 admin-shipping 2 项 + 视觉基线 5/5）· **QA 全家桶**：design
@@ -2238,6 +2453,7 @@ migrate:payment-channels（6 行齐全）
 ## 2026-09-16b · 到货通知弹窗有货规格可选 bug（大爷指正）
 
 ### 🟠 修复（实测验证）
+
 1. **弹窗只列售罄规格**：售罄商品的 Notify me 弹窗里，原下拉把**全部颜色/规格**
    （含有货的）都列为可选项——有货的组合能直接购买，登记到货通知毫无意义。
    现按组过滤：该组存在售罄值 → 只列售罄值（补货回归的真正目标）；该组无售罄值
@@ -2255,6 +2471,7 @@ migrate:payment-channels（6 行齐全）
    不抛错（20/20 通过）。
 
 ### ✅ 回归（全部通过）
+
 typecheck 0 · lint 0 错误 · 单测 20/20（spec-stock）· API 实测三连（有货 400 /
 售罄 201 / 无规格 400）· 弹窗 Playwright 实测（仅售罄可选 + 售罄组合登记回执 ✅）·
 E2E shop 2/2 + 视觉基线 5/5
@@ -2262,6 +2479,7 @@ E2E shop 2/2 + 视觉基线 5/5
 ## 2026-09-16 · 图库动效成环归中 / 数据库抢救 / 排序与基线稳定性根治
 
 ### 🟠 修复（实测验证）
+
 1. **PDP 图库两项动效对齐 shop.x.com**（大爷指正）：
    - **缩略图滑动过渡**：主图改为 transform 轨道（`translateX(-active×100%)` + 500ms
      `cubic-bezier(0.22,0.61,0.36,1)`），细粒度 10ms 采样实测帧连续渐变
@@ -2299,6 +2517,7 @@ E2E shop 2/2 + 视觉基线 5/5
    并重播支付渠道种子（模拟支付启用、银行卡预留未启用、公开 API available:false 正确置灰）。
 
 ### ✅ 终验（全部通过）
+
 typecheck 0 错误 · lint 0 错误 · 单测 84/84 · 视觉基线连续 3 轮 5/5 ·
 E2E shop 2/2（全链路支付恢复）+ auth/admin 5/5 · design-assertions 15/15 ·
 qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 39 个 0 异常 · lang 币种联动 · layout 9/9
@@ -2306,6 +2525,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
 ## 2026-09-14b · 大爷反馈三项修复（顶栏顺序 / 搜索相关性 / 轮播整数卡）
 
 ### 🟠 修复（实测验证）
+
 1. **顶栏登录/搜索位置互换**：上一轮按 DESIGN.md §2 排成 币种→搜索→登录，与 shop.x.com
    实际顺序不符（大爷指正）。已互换为 **币种 → 登录/账户 → 搜索 → 购物车**，DESIGN.md §2 同步修正。
    实测桌面端 `["USD $","Login","Search"] + Cart`。
@@ -2328,6 +2548,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
      全断点整数卡、露半截=0、翻页后左缘对齐 0px。
 
 ### 验证
+
 - typecheck 0 错误；单测 84/84；design-assertions 15/15 + qa-layout 9/9；
 - E2E：shop.spec 2/2 全过；视觉基线 5/5（header/轮播改动后已重新生成）；
 - lint 0 错误/11 警告（意图性模式）；qa-sweep 20 路由全 200/预期 404。
@@ -2335,6 +2556,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
 ## 2026-09-14 · 整站审查修复（样式偏差 / 功能回归 / 死代码 / lint 收敛）
 
 ### 🟠 修复（实测验证）
+
 1. **默认币种回归 EUR → USD**：工作区改动曾把 `DEFAULT_CURRENCY`（currency.ts + constants.ts）
    USD→EUR，访客首访显示 €43,11。依据 CHANGELOG 四套口径统一记 USD、constants.ts 注释记 USD、
    currency.ts 头部「基础货币为 USD（与官方商店一致）」、env `CURRENCY=USD` 改回 USD。
@@ -2356,6 +2578,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
    现按 digest 渲染「Error ID」行。
 
 ### 🟡 死代码清理 + 工程收敛
+
 7. **删除 5 个零引用 shop 组件**：product-share-menu / search-bar / search-popover /
    section-title / product-sort-select（PLP 无排序/筛选/分页为有意对齐官方，组件为残留）。
 8. **lint 53 warnings → 11（0 errors）**：删除 18 处未使用 import + 16 处未使用变量/解构残留；
@@ -2370,6 +2593,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
     补 design-assertions.cjs 未覆盖的布局规范。
 
 ### 验证
+
 - typecheck 0 错误；单测 84/84；design-assertions 15/15 + qa-layout 9/9；
 - E2E：shop.spec 2/2（含新增访客回归用例）、admin.spec、auth.spec 全过；
 - 视觉回归基线 5/5（header/cookie/USD 改动后已重新生成）；
@@ -2378,17 +2602,20 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
 ## 2026-09 末 · 对齐原站精简 + 交付收敛（Feature Trim + Cleanup）
 
 ### 🔴 删除冗余功能（对齐 shop.x.com 原站，消除信息孤岛）
+
 1. **删除优惠券系统**：schema（Coupon/CouponRedemption）+ 数据库表（coupons/coupon_redemptions）+ 前后端 API/页面/组件/类型/文案/测试，已生成迁移 `drop_reviews_coupons`。
 2. **删除商品评价 Review**：后台有 API 但前台从未展示（半成品），连带 reviews 表、rating 统计、JSON-LD aggregateRating 一并移除。
 3. **（此前）删除收藏 Wishlist + 降价提醒 Price alert**：原站均无。
 
 ### 🟠 修复（实测验证）
+
 - 商品删除改物理删除（`prisma.product.delete`，OrderItem onDelete:SetNull 保订单历史）。
 - favicon 深色版（黑色 logo，浅色浏览器标签栏可见，logo 占比 24%→47.6%）。
 - 移动端/小屏点搜索后顶栏透明 bug（`hsl(var(--ink))` 补全）。
 - 分类页顶栏对齐原站改**实心黑**（移除 `data-transparent-header`），仅首页 hero 可透明。
 
 ### 🟡 项目瘦身
+
 - 删 38 个开发期爬虫/比对脚本、16 个根目录调试脚本、3 个旧审计报告、`.mail-out` 184 个邮件测试文件、5 个测试数据库目录。
 - docs/ 从 21 个历史文档收敛到 5 个最终文档（DESIGN/CHECKLIST/DEPLOY/DEVELOPMENT/QUICKSTART）。
 - 修正全部已删文档悬空引用、README 过时功能清单。
@@ -2433,6 +2660,7 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
    - key `"shadow-popover"` 会生成 `shadow-shadow-popover` 类 → 改为 `popover` / `overlay`（对应 `shadow-popover` / `shadow-overlay`）。
 
 ### 验证
+
 - typecheck 0 错误；单测 80/80；集成 7/7（下单→支付→发票→退款全链路）；浏览器实测（令牌/hero/折叠/消息/横幅/表格）全部通过。
 
 ### 🔴 严重（安全 / 资金 / 系统崩溃）
@@ -2613,20 +2841,20 @@ qa-sweep 20 路由全 200/预期 404 · a11y · mobile 无横向溢出 · links 
 
 ## 2026-Q1 系统全链路验证（最终）
 
-| 场景 | 状态 | 证据 |
-|------|------|------|
-| 前台首页 200 | ✅ | HTTP 200 / 316KB / 30 商品 / 2 分类 |
-| 选 CNY → 前台切中文 | ✅ | "全部商品 / 选购 / 售罄" 出现 |
-| 选 USD/EUR → 前台英文 | ✅ | "All Products / Shop All / Sold out" |
-| Pre-order 自定义商品级文案 | ✅ | "ships within 7 days (English custom)" / "付款后 7 天内发货" |
-| Pre-order 站级默认（无商品级） | ✅ | "Pre-order item — ships within 14 days" / "预售商品 — 付款后 14 天内发货" |
-| Pre-order 内置兜底（无站级） | ✅ | 14 天默认仍显示 |
-| 后台 `/admin/products` 中文 | ✅ | 商品/分类/价格/库存/搜索商品/操作/状态/管理后台 |
-| 后台 `/admin/orders` 中文 | ✅ | 订单/管理员/状态中文 label |
-| 后台 `/admin/users` 中文 | ✅ | 用户/管理员 |
-| 单测 80/80 | ✅ | 9 test files / 80 tests passed |
-| TypeScript 0 错（除 next/* 工具链噪音） | ✅ | tsc --noEmit exit=0（过滤后） |
-| Dev server | ✅ | http://localhost:3000 PID 94265 alive |
+| 场景                                    | 状态 | 证据                                                                      |
+| --------------------------------------- | ---- | ------------------------------------------------------------------------- |
+| 前台首页 200                            | ✅   | HTTP 200 / 316KB / 30 商品 / 2 分类                                       |
+| 选 CNY → 前台切中文                     | ✅   | "全部商品 / 选购 / 售罄" 出现                                             |
+| 选 USD/EUR → 前台英文                   | ✅   | "All Products / Shop All / Sold out"                                      |
+| Pre-order 自定义商品级文案              | ✅   | "ships within 7 days (English custom)" / "付款后 7 天内发货"              |
+| Pre-order 站级默认（无商品级）          | ✅   | "Pre-order item — ships within 14 days" / "预售商品 — 付款后 14 天内发货" |
+| Pre-order 内置兜底（无站级）            | ✅   | 14 天默认仍显示                                                           |
+| 后台 `/admin/products` 中文             | ✅   | 商品/分类/价格/库存/搜索商品/操作/状态/管理后台                           |
+| 后台 `/admin/orders` 中文               | ✅   | 订单/管理员/状态中文 label                                                |
+| 后台 `/admin/users` 中文                | ✅   | 用户/管理员                                                               |
+| 单测 80/80                              | ✅   | 9 test files / 80 tests passed                                            |
+| TypeScript 0 错（除 next/* 工具链噪音） | ✅   | tsc --noEmit exit=0（过滤后）                                             |
+| Dev server                              | ✅   | http://localhost:3000 PID 94265 alive                                     |
 
 ## 升级指南（补充）
 

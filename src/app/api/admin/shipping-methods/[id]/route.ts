@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { routeParam } from "@/app/api/_lib/params";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -24,6 +27,13 @@ const updateSchema = z.object({
 /** PUT /api/admin/shipping-methods/[id] */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const input = await readJson(req, updateSchema);
   // 商用审计补痕（2026-09-26）：运费直接影响订单应付金额——更新前取旧值，
@@ -67,6 +77,13 @@ export const PUT = apiHandler(async (req, ctx) => {
 /** DELETE /api/admin/shipping-methods/[id] — 仅未被订单引用的可删 */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const used = await prisma.order.count({ where: { shippingMethodId: id } });
   if (used > 0) {

@@ -4,7 +4,7 @@ import * as React from "react";
 import { RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
-import {apiFetchRaw } from "@/lib/fetch-client";
+import { apiFetchRaw } from "@/lib/fetch-client";
 import { formatMoney } from "@/lib/utils";
 import { REFUND_STATUS_LABELS } from "@/lib/order-status";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { AdminListResult, AdminRefund} from "@/components/admin/types";
+import type { AdminListResult, AdminRefund } from "@/components/admin/types";
 
 import { useT } from "@/components/admin/lang-provider";
 const REFUND_TABS: { value: string; label: string }[] = [
@@ -50,6 +50,7 @@ export default function AdminRefundsPage() {
   const [statusTab, setStatusTab] = React.useState("all");
   const [reviewing, setReviewing] = React.useState<AdminRefund | null>(null);
   const [reviewOpen, setReviewOpen] = React.useState(false);
+  const [confirmingId, setConfirmingId] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     const params = new URLSearchParams();
@@ -80,6 +81,31 @@ export default function AdminRefundsPage() {
     setReviewOpen(true);
   };
 
+  const confirmOffline = async (refund: AdminRefund) => {
+    const note = window.prompt(
+      "请填写线下退款完成说明（现金/转账凭证、时间等）",
+      "现金已实际退还给顾客",
+    );
+    if (note === null) return;
+    if (note.trim().length < 5) {
+      toast.error("请填写至少 5 个字符的退款完成说明");
+      return;
+    }
+    setConfirmingId(refund.id);
+    try {
+      await apiFetchRaw(`/api/admin/refunds/${refund.id}/confirm-offline`, {
+        method: "POST",
+        body: JSON.stringify({ note: note.trim() }),
+      });
+      toast.success("线下退款已确认完成");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "线下退款确认失败");
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleString("zh-CN", {
       month: "2-digit",
@@ -90,7 +116,10 @@ export default function AdminRefundsPage() {
 
   return (
     <div className="space-y-4">
-      <AdminPageHeader title={t("Refunds")} description={t("Review customer refund requests and track progress")} />
+      <AdminPageHeader
+        title={t("Refunds")}
+        description={t("Review customer refund requests and track progress")}
+      />
 
       <Tabs
         value={statusTab}
@@ -120,9 +149,7 @@ export default function AdminRefundsPage() {
                   <TableHead className="min-w-0">{t("Reason")}</TableHead>
                   <TableHead className="w-24">{t("Status")}</TableHead>
                   <TableHead className="w-[120px]">申请时间</TableHead>
-                  <TableHead className="sticky-col-right w-20 text-right">
-                    {t("Actions")}
-                  </TableHead>
+                  <TableHead className="sticky-col-right w-20 text-right">{t("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -130,10 +157,7 @@ export default function AdminRefundsPage() {
                   Array.from({ length: 5 }, (_, i) => (
                     <TableRow key={`sk-${i}`}>
                       {Array.from({ length: 7 }, (_, j) => (
-                        <TableCell
-                          key={j}
-                          className={j === 6 ? "sticky-col-right" : undefined}
-                        >
+                        <TableCell key={j} className={j === 6 ? "sticky-col-right" : undefined}>
                           <Skeleton className="h-6 w-full" />
                         </TableCell>
                       ))}
@@ -168,7 +192,10 @@ export default function AdminRefundsPage() {
                         <CellText value={refund.reason ?? "-"} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={refund.status} labelMap={{ ...REFUND_STATUS_LABELS }} />
+                        <StatusBadge
+                          status={refund.status}
+                          labelMap={{ ...REFUND_STATUS_LABELS }}
+                        />
                       </TableCell>
                       <TableCell className="text-xs tabular-nums text-muted-foreground">
                         {formatDate(refund.createdAt)}
@@ -176,9 +203,26 @@ export default function AdminRefundsPage() {
                       <TableCell className="sticky-col-right">
                         <div className="flex justify-end">
                           {refund.status === "REQUESTED" ? (
-                            <Button size="sm" className="h-8 px-2" onClick={() => openReview(refund)}>
+                            <Button
+                              size="sm"
+                              className="h-8 px-2"
+                              onClick={() => openReview(refund)}
+                            >
                               <ShieldCheck className="h-3.5 w-3.5" />
                               审核
+                            </Button>
+                          ) : refund.order?.isCashOnDelivery &&
+                            refund.order?.status === "DELIVERED" &&
+                            ["APPROVED", "PENDING"].includes(refund.status) &&
+                            !refund.offlineConfirmedAt ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2"
+                              disabled={confirmingId === refund.id}
+                              onClick={() => void confirmOffline(refund)}
+                            >
+                              {confirmingId === refund.id ? "确认中…" : "确认线下退款"}
                             </Button>
                           ) : (
                             <span className="text-xs text-muted-foreground">-</span>

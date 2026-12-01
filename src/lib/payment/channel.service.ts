@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound } from "@/lib/errors";
 import { decryptChannelConfig, encryptChannelConfig } from "@/lib/payment/channel-crypto";
 import { getProvider, CHANNEL_META } from "@/lib/payment/providers";
 import type { PaymentChannelRuntime } from "@/lib/payment/provider";
-import { mockPaymentAllowedInProd } from "@/lib/env";
+import { effectivePaymentMode, env, mockPaymentAllowedInProd } from "@/lib/env";
 
 /**
  * 支付渠道读写服务。
@@ -64,6 +64,47 @@ export async function getChannelRuntimeByCode(code: string): Promise<PaymentChan
   return row ? toRuntime(row) : null;
 }
 
+export interface StripeRuntimeReadiness {
+  ready: boolean;
+  source: "env" | "db" | "mock" | "none";
+  reason: string;
+}
+
+/** Resolve real payment readiness from env or the admin-configured DB channel. */
+export async function getStripeRuntimeReadiness(): Promise<StripeRuntimeReadiness> {
+  if (env.PAYMENT_MODE === "mock") {
+    return mockPaymentAllowedInProd
+      ? { ready: true, source: "mock", reason: "Mock payment is explicitly allowed" }
+      : { ready: false, source: "none", reason: "Mock payment is disabled in production" };
+  }
+
+  if (effectivePaymentMode === "stripe" && env.STRIPE_WEBHOOK_SECRET.trim()) {
+    return {
+      ready: true,
+      source: "env",
+      reason: "Environment Stripe secret and webhook are configured",
+    };
+  }
+
+  const channel = await getChannelRuntimeByCode("stripe");
+  if (channel?.enabled) {
+    const provider = getProvider(channel.provider);
+    const configured = provider.isConfigured(channel.config);
+    const ready = configured && (provider.isReady ? provider.isReady(channel.config) : true);
+    if (ready)
+      return { ready: true, source: "db", reason: "Admin-configured Stripe channel is ready" };
+  }
+
+  if (mockPaymentAllowedInProd) {
+    return {
+      ready: true,
+      source: "mock",
+      reason: "No real Stripe channel; mock payment is explicitly allowed",
+    };
+  }
+  return { ready: false, source: "none", reason: "No ready Stripe channel in env or database" };
+}
+
 /**
  * 前台渠道枚举：返回全部内置渠道及其可用状态（不含任何密钥）。
  * available = 已创建 + 已启用 + 已配置 + 渠道真实可收款（isReady）；
@@ -105,6 +146,32 @@ export async function listChannelsForFrontend(currency?: string): Promise<Fronte
   });
 }
 
+/** Resolve a concrete ready channel before any order, stock, coupon, or cart mutation. */
+export async function resolvePaymentChannelForOrder(
+  channelCode: string | null,
+  currency?: string,
+): Promise<string> {
+  const channels = await listChannelsForFrontend(currency);
+  const ready = channels.filter((channel) => channel.available);
+  if (ready.length === 0) {
+    throw badRequest(
+      "No payment methods are currently available. Please contact customer service before placing your order.",
+    );
+  }
+  if (channelCode) {
+    const selected = ready.find((channel) => channel.code === channelCode);
+    if (!selected) {
+      throw badRequest(
+        "Selected payment method is not available. Please choose a ready payment method.",
+      );
+    }
+    return selected.code;
+  }
+  // Older clients may omit channelCode. Match checkout's first-ready selection rather
+  // than allowing the legacy effective mode to silently create an unpayable order.
+  return (ready.find((channel) => channel.code === effectivePaymentMode) ?? ready[0]!).code;
+}
+
 /** 后台渠道列表：含脱敏后的 config、「是否已配置」与「是否真实可收款」 */
 export async function listAdminChannels() {
   const channels = await listChannelsRuntime();
@@ -136,6 +203,27 @@ export async function listAdminChannels() {
       readyNote: configured && !ready ? provider.readinessNote : undefined,
     };
   });
+}
+
+/** 所有 enabled=true 写入共用同一守卫，避免 upsert 绕过状态切换接口。 */
+function assertChannelCanBeEnabled(runtime: PaymentChannelRuntime): void {
+  const provider = getProvider(runtime.provider);
+  if (!provider.isConfigured(runtime.config)) {
+    throw badRequest(
+      "Configure this channel before enabling it — an unconfigured channel cannot accept payments",
+    );
+  }
+  if (runtime.provider === "stripe" && !(provider.isReady?.(runtime.config) ?? false)) {
+    throw badRequest(
+      "Stripe requires both secretKey and webhookSecret before it can be enabled for payments",
+    );
+  }
+  // 生产环境守卫：mock 渠道（免费下单）不允许在生产启用。
+  if ((runtime.provider === "mock" || runtime.code === "mock") && !mockPaymentAllowedInProd) {
+    throw badRequest(
+      "Mock payment cannot be enabled in production — configure a real gateway (e.g. Stripe) instead, or set ALLOW_MOCK_PAYMENT_IN_PROD=true for demo environments",
+    );
+  }
 }
 
 /** 新增/编辑渠道；secret 字段空值或掩码 = 保留旧值（避免误覆盖密钥），并加密落库 */
@@ -173,6 +261,18 @@ export async function upsertChannel(input: {
     }
   }
 
+  if (input.enabled) {
+    assertChannelCanBeEnabled({
+      id: input.id ?? "",
+      code: input.code,
+      name: input.name,
+      provider: input.provider,
+      enabled: true,
+      sortOrder: input.sortOrder,
+      config: next,
+    });
+  }
+
   const blob = encryptChannelConfig(next);
   const row = input.id
     ? await prisma.paymentChannel.update({
@@ -204,18 +304,7 @@ export async function setChannelEnabled(id: string, enabled: boolean): Promise<v
   if (enabled) {
     const channel = await prisma.paymentChannel.findUnique({ where: { id } });
     if (!channel) throw notFound("Payment channel not found");
-    const runtime = toRuntime(channel);
-    const provider = getProvider(runtime.provider);
-    if (!provider.isConfigured(runtime.config)) {
-      throw badRequest("Configure this channel before enabling it — an unconfigured channel cannot accept payments");
-    }
-    // 生产环境守卫：mock 渠道（免费下单）不允许在生产启用——
-    // 防止「后台一键启用 → 所有订单免费」。本地演示与测试不受影响。
-    if (runtime.code === "mock" && !mockPaymentAllowedInProd) {
-      throw badRequest(
-        "Mock payment cannot be enabled in production — configure a real gateway (e.g. Stripe) instead, or set ALLOW_MOCK_PAYMENT_IN_PROD=true for demo environments",
-      );
-    }
+    assertChannelCanBeEnabled(toRuntime(channel));
   }
   const updated = await prisma.paymentChannel.updateMany({
     where: { id },

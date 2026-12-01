@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/auth/session";
 import { invalidateSettingsCache } from "@/server/services/settings.service";
 import { z } from "zod";
+import { rateLimited } from "@/lib/errors";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -25,7 +28,14 @@ export const GET = apiHandler(async () => {
 
 /** PUT /api/admin/contact-content */
 export const PUT = apiHandler(async (req) => {
-  await requireStaff();
+  const actor = await requireStaff();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const input = await readJson(req, schema);
   const value = { ...DEFAULTS, ...input };
   await prisma.siteSetting.upsert({

@@ -4,7 +4,7 @@
   "private": true,
   "description": "生产级全栈电商网站：Next.js 16 + TypeScript + Prisma + PostgreSQL + Redis + Stripe + S3",
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=20.18.1"
   },
   "scripts": {
     "dev": "next dev",
@@ -45,6 +45,7 @@
     "qa:lang": "node scripts/qa/qa-lang.mjs",
     "qa:sweep": "node scripts/qa/qa-sweep.mjs",
     "qa:layout": "node scripts/qa/qa-layout.mjs",
+    "qa:reference": "node scripts/qa/qa-reference-assets.mjs",
     "qa:probe": "node scripts/qa/qa-probe-geometry.mjs",
     "qa:static": "npm run qa:hardcode && npm run qa:error-lang && npm run qa:links:static",
     "verify": "npm run typecheck && npm run qa:static && npm run test:unit",
@@ -57,7 +58,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.685.0",
     "@aws-sdk/s3-request-presigner": "^3.685.0",
-    "@hookform/resolvers": "^3.9.1",
+    "@hookform/resolvers": "^5.9.2",
     "@prisma/client": "^5.22.0",
     "@radix-ui/react-accordion": "^1.2.1",
     "@radix-ui/react-alert-dialog": "^1.1.2",
@@ -83,8 +84,8 @@
     "isomorphic-dompurify": "^2.16.0",
     "jose": "^5.9.6",
     "lucide-react": "^0.454.0",
-    "next": "16.4.0",
-    "nodemailer": "^10.0.13",
+    "next": "16.4.6",
+    "nodemailer": "^10.6.1",
     "pdfkit": "^0.15.0",
     "pino": "^9.5.0",
     "qrcode": "^1.5.4",
@@ -98,7 +99,7 @@
     "sonner": "^1.7.0",
     "stripe": "^16.12.0",
     "tailwind-merge": "^2.5.4",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
@@ -112,7 +113,7 @@
     "autoprefixer": "^10.4.20",
     "dotenv": "^16.4.5",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "^10.1.8",
     "jsdom": "^25.0.1",
     "postcss": "^8.4.49",
@@ -123,12 +124,13 @@
     "tailwindcss-animate": "^1.0.7",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vite": "^6.4.3",
-    "vitest": "^4.1.11"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.5",
-    "qs": "^6.16.0"
+    "qs": "^6.17.1",
+    "undici": "^7.30.1"
   }
 }

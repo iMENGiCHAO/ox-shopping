@@ -20,7 +20,7 @@ interface LoginResponse {
 }
 
 /** Login form (client) */
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, email = "" }: { next: string; email?: string }) {
   const t = useT();
   const [submitting, setSubmitting] = useState(false);
   /**
@@ -40,7 +40,7 @@ export function LoginForm({ next }: { next: string }) {
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
+    defaultValues: { email, password: "" },
   });
 
   const onSubmit = async (values: LoginValues) => {

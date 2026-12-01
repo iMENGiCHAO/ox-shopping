@@ -16,6 +16,10 @@ import { test, expect } from "@playwright/test";
 const VIEWPORT = { width: 1440, height: 900 };
 
 async function settle(page: import("@playwright/test").Page) {
+  // 全页截图与 CSS smooth scroll 竞争会留下顶部白边/整页错位：在夹具内禁用平滑滚动，
+  // 并强制瞬间回顶，避免拼接时还在滚动动画中。产品样式与交互不变。
+  await page.addStyleTag({ content: "html { scroll-behavior: auto !important; }" });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   // 隐藏 Next.js dev 开发者工具徽章（左下角，位置/状态会变 → 基线抖动 ~0.01 像素差；
   // 生产构建无此元素，隐藏不影响产品）
   // 隐藏 Cookie consent 横幅：客户端挂载延迟渲染竞态（轮次间出现与否不定，
@@ -95,8 +99,13 @@ async function settle(page: import("@playwright/test").Page) {
       }
     })
     .catch(() => {});
-  // 给懒加载/轮播/入场动画一点稳定时间
+  // 视觉基线必须确定：滚动渐现（editorial-reveal）依赖视口，fullPage 截图时
+  // 视口外元素不会触发 is-visible。emulateMedia reduced-motion 让 CSS 直接终态
+  // （test.use 的 reducedMotion 在当前 Playwright 版本类型不支持，运行时被忽略）。
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // 给懒加载/轮播/入场动画一点稳定时间，并再次确保截图从真正的页面顶部开始。
   await page.waitForTimeout(400);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 }
 
 // 视觉基线容差在 playwright.config.ts expect.toHaveScreenshot（maxDiffPixelRatio 2%：
@@ -128,6 +137,10 @@ test.describe("视觉回归基线", () => {
   });
 
   test("商品详情 PDP", async ({ page }) => {
+    const hydrationErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && /hydrat/i.test(msg.text())) hydrationErrors.push(msg.text());
+    });
     // 固定商品（不再用"PLP 第一张卡"——shop.spec 全量购买会让第一张卡易主，
     // PDP 基线整页漂移；固定一个 E2E 不购买、库存稳定的商品）
     await page.goto("/products/ox-thermal-beanie");
@@ -136,6 +149,7 @@ test.describe("视觉回归基线", () => {
       timeout: 30_000,
     });
     await settle(page);
+    expect(hydrationErrors).toEqual([]);
     await expect(page).toHaveScreenshot("pdp.png", {
       fullPage: true,
       // 推荐区（"You may also like"）内容数据驱动：随销量/相关度动态排序，
@@ -151,8 +165,16 @@ test.describe("视觉回归基线", () => {
   });
 
   test("搜索弹层", async ({ page }) => {
+    const hydrationErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && /hydrat/i.test(msg.text())) hydrationErrors.push(msg.text());
+    });
     await page.goto("/");
     await settle(page);
+    // 2026-11-27 大爷指定 shop.x.com：首页恢复品牌标题 + All Products 实物网格。
+    await expect(page.getByRole("heading", { name: "All Products" })).toBeVisible();
+    await expect(page.locator(".plp-grid a[href*='/products/']").first()).toBeVisible();
+    expect(hydrationErrors).toEqual([]);
     // 打开顶栏搜索浮层：等弹层真正出现再截图（此前固定 600ms 在慢卷上会拍成
     // 「弹层未打开」的全页差异，实测 flaky 35% 像素差）
     const searchTrigger = page.getByRole("button", { name: /search|搜索/i }).first();

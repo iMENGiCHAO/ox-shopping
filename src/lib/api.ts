@@ -1,6 +1,6 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
-import type { ZodType } from "zod";
+import type { ZodType, z } from "zod";
 import { ApiError, toApiError } from "@/lib/errors";
 import { localizeErrorMessage, localizeErrorDetails } from "@/lib/error-i18n";
 import { langForApiRequest } from "@/lib/request-lang";
@@ -137,8 +137,13 @@ export function apiHandler(handler: Handler): RouteHandler {
   };
 }
 
-/** 读取并校验 JSON 请求体(自动处理空 body / 解析失败) */
-export async function readJson<T>(req: Request, schema: ZodType<T>): Promise<T> {
+/**
+ * 读取并校验 JSON 请求体(自动处理空 body / 解析失败)。
+ * 返回类型显式钉在 schema 的 **output** 侧：Zod 4 的 ZodType 泛型带 input/output
+ * 两侧，写成 ZodType<T> 时 TS 推断会漂到 input 侧（.default()/.coerce 字段
+ * 退化成 optional/unknown），与 safeParse 的实际产出不符。
+ */
+export async function readJson<S extends ZodType>(req: Request, schema: S): Promise<z.output<S>> {
   let raw: unknown;
   try {
     raw = await req.json();

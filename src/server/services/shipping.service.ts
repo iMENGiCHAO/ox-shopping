@@ -57,9 +57,13 @@ export async function findShippingMethodByCode(
 ): Promise<ShippingMethod | ShippingOption> {
   const row = await prisma.shippingMethod.findUnique({ where: { code } });
   if (row && row.isActive) return row;
-  const fallback = await prisma.shippingMethod.findUnique({ where: { code: "standard" } });
-  if (fallback) return fallback;
-  throw new Error("未配置任何可用物流方式（请在后台「设置 → 物流方式」中创建）");
+  // 商业审计 Nitpick：显式指定的 code 不存在或已停用时，不再静默改用 standard ——
+  // 那会把失效配置/错误请求悄悄换成另一种计费方式。standard 自身也必须处于启用态。
+  throw new Error(
+    code === "standard"
+      ? "标准物流未配置或已停用（请在后台「设置 → 物流方式」中启用）"
+      : `物流方式「${code}」不存在或已停用`,
+  );
 }
 
 /** 订单关联：按 id 查 */

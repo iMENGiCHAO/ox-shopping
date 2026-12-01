@@ -1,16 +1,25 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { badRequest, notFound } from "@/lib/errors";
+import { badRequest, notFound, rateLimited } from "@/lib/errors";
 import { requireAdmin, revokeAllUserTokens, toSessionUser } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { userStatusSchema } from "@/lib/validations/admin";
 import { routeParam } from "@/app/api/_lib/params";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
 /** PUT /api/admin/users/[id]/status */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const input = await readJson(req, userStatusSchema);
 

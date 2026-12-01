@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { productionMailConfigIssues } from "@/lib/mail-config-guard";
 
 /**
  * 环境变量统一解析与校验。
@@ -10,7 +11,7 @@ import { z } from "zod";
 const booleanFromString = z
   .enum(["true", "false", "1", "0", ""])
   .transform((v) => v === "true" || v === "1")
-  .default("false");
+  .default(false);
 
 /** 空字符串代表“未配置”，但一旦填写必须是绝对 http(s) URL。 */
 const optionalHttpUrl = z.union([
@@ -35,7 +36,7 @@ const envSchema = z.object({
 
   // Redis
   REDIS_URL: z.string().default("redis://localhost:6379"),
-  REDIS_ENABLED: booleanFromString.default("true"),
+  REDIS_ENABLED: booleanFromString.default(true),
   CACHE_TTL: z.coerce.number().int().positive().default(60),
 
   // JWT
@@ -46,7 +47,33 @@ const envSchema = z.object({
   COOKIE_DOMAIN: z.string().optional(),
   // 网络：是否位于可信反向代理之后（nginx/CDN 覆盖 X-Forwarded-For 写入客户端真实 IP）。
   // 生产默认 true：取 XFF 最后一跳（反代追加的条目可信）；直连公网部署请显式设 false。
-  TRUST_PROXY: booleanFromString.default(process.env.NODE_ENV === "production" ? "true" : "false"),
+  TRUST_PROXY: booleanFromString.default(process.env.NODE_ENV === "production"),
+
+  /**
+   * 注册后必须完成邮件确认才能建号（零邮箱枚举），默认 false。
+   *
+   * 为什么默认是「注册即用」：
+   *   严格模式要求顾客「注册 → 去邮箱点链接 → 回来才能下单」，
+   *   主流 B2C 电商（Shopify / 淘宝 / 京东）都是注册即用 —— 多这一步会明显砸转化，
+   *   而注册接口是漏斗最上游，这里的摩擦损失最大。
+   *   默认模式下邮箱存在性的枚举风险，改用「按 IP + 按邮箱双限流 + 审计留痕 +
+   *   失败路径 bcrypt 耗时对齐」压住（详见 api/auth/register/route.ts 注释）。
+   *
+   * 什么时候应该开：需要「拿到邮件才能建号」作为交付前提的场景
+   * （高价值账号、代理下单、防薅羊毛等），此时接受转化损失换零枚举。
+   */
+  REGISTER_REQUIRE_EMAIL_VERIFICATION: booleanFromString.default(false),
+
+  /**
+   * 下单是否要求真实邮箱验证，默认 false（与「注册即用」配套：默认注册
+   * emailVerified=false，若默认拦下单会把新顾客全部挡在结账外）。
+   *
+   * true 时的判定走「合取」：emailVerified=true **且** emailVerifiedAt 非空
+   * 才放行（见 emailProofSatisfied）—— 存量「true 但无时间戳」的行没有
+   * 真实验证证据（迁移不回填、不伪造时间），严格门控一律视为未验证，
+   * 走 /auth/verify-email 或重发验证邮件补一次真实验证。
+   */
+  REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT: booleanFromString.default(false),
 
   // 支付
   PAYMENT_MODE: z.enum(["auto", "stripe", "mock"]).default("auto"),
@@ -58,12 +85,12 @@ const envSchema = z.object({
    * 防止「生产环境静默免费下单」——真实收款为 0 却看不到任何错误。
    * 本地演示/测试不受影响（REQUIRE_STRONG_SECRETS=false 时守卫不生效）。
    */
-  ALLOW_MOCK_PAYMENT_IN_PROD: booleanFromString.default("false"),
+  ALLOW_MOCK_PAYMENT_IN_PROD: booleanFromString.default(false),
   /**
    * 显式豁免「生产启用无密码 Redis」的启动守卫（B2）。
    * 仅供确有内网隔离保障的特殊部署使用；默认 false（生产拒绝启动）。
    */
-  ALLOW_PASSWORDLESS_REDIS_IN_PROD: booleanFromString.default("false"),
+  ALLOW_PASSWORDLESS_REDIS_IN_PROD: booleanFromString.default(false),
   /**
    * 支付渠道配置加密主密钥（AES-256-GCM，经 SHA-256 派生为 32 字节）。
    * 用于加密 payment_channels.config_encrypted（支付宝/微信的密钥等）。
@@ -90,7 +117,7 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().default(587),
   SMTP_USER: z.string().optional().default(""),
   SMTP_PASS: z.string().optional().default(""),
-  SMTP_SECURE: booleanFromString.default("false"),
+  SMTP_SECURE: booleanFromString.default(false),
 
   /**
    * 品牌名兜底：后台「站点设置 → 站点名称」未填写时使用。
@@ -115,7 +142,7 @@ const envSchema = z.object({
   S3_ACCESS_KEY_ID: z.string().optional().default(""),
   S3_SECRET_ACCESS_KEY: z.string().optional().default(""),
   S3_PUBLIC_URL: optionalHttpUrl.default(""),
-  S3_FORCE_PATH_STYLE: booleanFromString.default("true"),
+  S3_FORCE_PATH_STYLE: booleanFromString.default(true),
   UPLOAD_MAX_BYTES: z.coerce
     .number()
     .int()
@@ -252,6 +279,19 @@ export const PLACEHOLDER_BRAND = "Ox Shopping";
   }
 }
 
+// ---------- 生产守卫：真实邮件通道，禁止 console/缺凭据静默降级 ----------
+const productionMailIssues = productionMailConfigIssues(env);
+if (env.REQUIRE_STRONG_SECRETS && productionMailIssues.length > 0) {
+  const msg =
+    `[启动失败] 生产邮件无法真实投递：\n  - ${productionMailIssues.join("\n  - ")}\n` +
+    `生产必须配置 MAIL_PROVIDER=resend + RESEND_API_KEY，或 MAIL_PROVIDER=smtp + SMTP_HOST/SMTP_USER/SMTP_PASS。`;
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    console.warn(`[警告] ${msg}`);
+  } else {
+    throw new Error(msg);
+  }
+}
+
 export const isProduction = env.NODE_ENV === "production";
 
 /** Stripe 是否可用(密钥已配置且未强制 mock) */
@@ -279,12 +319,10 @@ export const effectivePaymentMode: "stripe" | "mock" =
 export const mockPaymentAllowedInProd: boolean =
   env.ALLOW_MOCK_PAYMENT_IN_PROD || !env.REQUIRE_STRONG_SECRETS;
 
-// ---------- 生产守卫：mock 支付（免费下单）直接拒绝启动 ----------
-if (
-  env.REQUIRE_STRONG_SECRETS &&
-  effectivePaymentMode === "mock" &&
-  !env.ALLOW_MOCK_PAYMENT_IN_PROD
-) {
+// ---------- 生产守卫：显式 mock 支付直接拒绝启动 ----------
+// PAYMENT_MODE=auto 允许无 env Stripe 的受控启动，以便读取后台 DB 渠道。
+// 真正的免费支付仍由 mockPaymentAllowedInProd 和 createPaymentUrl 的每个回落点拒绝。
+if (env.REQUIRE_STRONG_SECRETS && env.PAYMENT_MODE === "mock" && !env.ALLOW_MOCK_PAYMENT_IN_PROD) {
   const msg =
     `[启动失败] 生产环境(REQUIRE_STRONG_SECRETS=true)支付模式为 mock(模拟支付/免费下单)：\n` +
     `  - 若要真实收款：配置 STRIPE_SECRET_KEY(+STRIPE_WEBHOOK_SECRET) 或在后台「支付渠道 → Stripe」填入密钥\n` +

@@ -39,7 +39,13 @@ export const PUT = apiHandler(async (req) => {
 
   const updated = await prisma.user.update({
     where: { id: user.id },
-    data: { email: input.newEmail, emailVerified: false },
+    data: {
+      email: input.newEmail,
+      emailVerified: false,
+      // 验证状态与新邮箱绑定：旧邮箱的真实验证时间随布尔位一起清空，
+      // 新邮箱要等重新点验证邮件链接（verify-email 路由）才重新置上
+      emailVerifiedAt: null,
+    },
   });
 
   // 验证邮件：与注册流程一致(未配置 SMTP 时由邮件模块记录到服务端日志)

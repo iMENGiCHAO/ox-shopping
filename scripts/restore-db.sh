@@ -29,7 +29,8 @@ normalize_pg_url() {
 import os
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 u = urlsplit(os.environ["DATABASE_URL"])
-query = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k != "schema"]
+prisma_only = {"schema", "statement_cache_size", "pgbouncer", "connection_limit", "pool_timeout"}
+query = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k not in prisma_only]
 print(urlunsplit((u.scheme, u.netloc, u.path, urlencode(query), u.fragment)))
 PY
 }

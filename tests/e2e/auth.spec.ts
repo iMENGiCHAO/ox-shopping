@@ -8,6 +8,14 @@ import { test, expect } from "./fixtures";
 const uniqueEmail = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
 
 test.describe("注册与登录", () => {
+  /**
+   * 新用户注册后**自动登录**并可访问个人中心。
+   *
+   * 默认注册模式是「注册即用」：提交即建号 + 下发会话 —— 注册在漏斗最上游，
+   * 多一步「去邮箱点链接」会明显砸转化（安全审计 P0-3 的取舍：
+   * 默认零摩擦，枚举风险用限流 + 审计 + 耗时对齐压住；
+   * 需要零枚举时开 REGISTER_REQUIRE_EMAIL_VERIFICATION=true）。
+   */
   test("新用户注册后自动登录并可访问个人中心", async ({ page }) => {
     const email = uniqueEmail();
 

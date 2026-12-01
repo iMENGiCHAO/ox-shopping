@@ -10,6 +10,8 @@
  * 本目录只服务本地演示与测试库 seed。
  */
 import type { ProductSeedX } from "./seed-types";
+import { existsSync, readdirSync } from "node:fs";
+import path from "node:path";
 
 export const demoCategories = [
   {
@@ -17,7 +19,7 @@ export const demoCategories = [
     nameEn: "Ox Collection",
     slug: "ox-collection",
     description: "Ox signature collection",
-    image: "/images/demo/banner-ox.jpg",
+    image: "/images/products/ox-core-crewneck/1.webp",
     sortOrder: 1,
   },
   {
@@ -25,13 +27,24 @@ export const demoCategories = [
     nameEn: "Ox Essentials Collection",
     slug: "ox-essentials-collection",
     description: "Ox everyday essentials",
-    image: "/images/demo/banner-ox-essentials.jpg",
+    image: "/images/products/ox-rugby-shirt/1.webp",
     sortOrder: 2,
   },
 ];
 
-const IMG = (slug: string, n: number) =>
-  Array.from({ length: n }, (_, i) => `/images/demo/${slug}-${i}.jpg`);
+/* 2026-11-27 大爷指定 shop.x.com 为参照：恢复实物照片（项目复刻母站原图）。
+   有实拍目录（public/images/products/<slug>/*.webp）的商品用实拍，
+   无实拍的（部分 kids 等）回退中性 demo 卡，不出现破图。 */
+const IMG = (slug: string, n: number) => {
+  const dir = path.join(process.cwd(), "public/images/products", slug);
+  if (existsSync(dir)) {
+    const files = readdirSync(dir)
+      .filter((f) => /\.webp$/i.test(f))
+      .sort((a, b) => parseInt(a) - parseInt(b));
+    if (files.length > 0) return files.map((f) => `/images/products/${slug}/${f}`);
+  }
+  return Array.from({ length: n }, (_, i) => `/images/demo/${slug}-${i}.jpg`);
+};
 
 const ADULT_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
 const KID_SIZES = ["2T", "4T", "6", "8", "10", "12"];

@@ -1,5 +1,5 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { conflict } from "@/lib/errors";
+import { conflict, rateLimited } from "@/lib/errors";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { getProductById } from "@/server/services/product.service";
 import { notifyRestock } from "@/server/services/notify-me.service";
@@ -13,6 +13,8 @@ import { productUpdateSchema } from "@/lib/validations/product";
 import { routeParam } from "@/app/api/_lib/params";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { Prisma } from "@prisma/client";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -30,6 +32,13 @@ export const GET = apiHandler(async (req, ctx) => {
 /** PUT /api/admin/products/[id] */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const existing = await getProductById(id);
   const input = await readJson(req, productUpdateSchema);
@@ -44,7 +53,7 @@ export const PUT = apiHandler(async (req, ctx) => {
   }
 
   // variants 不是 Product 的列（独立表），必须从展开对象里剔除后单独处理
-  const { sizeChart, specStock, variants, ...rest } = input;
+  const { sizeChart, specStock, variants, stock: inputStock, ...rest } = input;
   // 一致性兜底：带规格库存时总库存强制 = min(各组之和)，杜绝整件数与规格数漂移
   const summedStock = specStock !== undefined ? aggregateTrackedStock(specStock) ?? undefined : undefined;
   // description 入库前净化
@@ -83,7 +92,7 @@ export const PUT = apiHandler(async (req, ctx) => {
           }
         }
       }
-      variantsTotal = variants.reduce((sum, v) => sum + v.stock, 0);
+      variantsTotal = variants.reduce((sum, v) => sum + (v.isActive ? v.stock : 0), 0);
       // 显式 diff 落库（不用嵌套 upsert：嵌套 create 不接受标量外键，且
       // 顶层操作语义更清晰）。传入组合按签名分拣：已存 → update；新增 → createMany；
       // 矩阵外的旧组合（被删的组）→ deleteMany 定点删除；传空数组 = 删光。
@@ -152,9 +161,19 @@ export const PUT = apiHandler(async (req, ctx) => {
               stock:
                 variants.length > 0
                   ? variantsTotal
-                  : (summedStock ?? input.stock ?? fresh.stock),
+                  : (summedStock ?? inputStock ?? fresh.stock),
               // 组合行已在上面 diff 处理（update/createMany/deleteMany），不再嵌套写入
             }
+          : {}),
+        // 商业审计 Warning：通用 PUT 未传 variants/specStock 时，safeRest 曾把 stock 直接写入，
+        // 绕过专用 /stock 守卫并令总库存与规格池脱钩。只有「库内也无任何规格」的普通商品
+        // 才允许通过通用表单直改 stock；规格商品的总库存一律由上面的派生分支决定。
+        ...(variants === undefined &&
+        summedStock === undefined &&
+        inputStock !== undefined &&
+        fresh.variants.length === 0 &&
+        fresh.specStock === null
+          ? { stock: inputStock }
           : {}),
       },
       // include variants：响应自描述（保存后的组合列表可直接核对，与大表列表同口径）
@@ -184,6 +203,13 @@ export const PUT = apiHandler(async (req, ctx) => {
  *  删除后历史订单仍完整展示；CartItem 为 Cascade 一并清理；NotifyMe 引用会保留但失联。 */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const existing = await getProductById(id);
   const name = existing.name;

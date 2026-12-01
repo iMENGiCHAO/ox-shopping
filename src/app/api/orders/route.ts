@@ -1,5 +1,7 @@
 import { forbidden } from "@/lib/errors";
 import { apiHandler, json, jsonPaginated, readJson, searchParam } from "@/lib/api";
+import { env } from "@/lib/env";
+import { emailProofSatisfied } from "@/lib/auth/email-verification";
 import { badRequest, rateLimited } from "@/lib/errors";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
@@ -7,6 +9,7 @@ import { getSessionUser, requireUser } from "@/lib/auth/session";
 import {
   createOrder,
   createPaymentUrl,
+  quoteOrderAmounts,
   type OrderWithItems,
 } from "@/server/services/order.service";
 import { CouponRejectError } from "@/server/services/coupon.service";
@@ -23,6 +26,10 @@ import { getClientIp } from "@/lib/server/utils-server";
 import { distributionBridge } from "@/server/services/distribution/bridge";
 import { DIST_REF_COOKIE } from "@/lib/distribution/contract";
 import { Prisma } from "@prisma/client";
+import { cookies } from "next/headers";
+import { CURRENCY_COOKIE, DEFAULT_CURRENCY, parseCurrencyCode } from "@/components/shop/currency";
+import { resolvePaymentChannelForOrder } from "@/lib/payment/channel.service";
+import { findShippingMethodByCode } from "@/server/services/shipping.service";
 
 export const runtime = "nodejs";
 
@@ -93,20 +100,44 @@ export const POST = apiHandler(async (req) => {
   });
   if (!rl.ok) throw rateLimited();
 
-  // 安全审计 D2（高危）：邮箱未验证不得下单 —— 未验证邮箱意味着订单确认信/发货通知/
-  // 退款通知全部可能寄到不存在或他人信箱，客诉与坏账都无法处理。注册后验证前
-  // 的窗口用「重新发送验证邮件」出口（/api/auth/verify-email/resend）放行。
-  if (user && !user.emailVerified) {
+  // 安全审计 D2（Task 2 升级为显式开关）：REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT=true
+  // 时，下单要求「真实邮箱证明」—— emailVerified=true 且 emailVerifiedAt 非空
+  // （合取；存量 true-but-无时间戳 的行不算）。默认 false：默认注册保持即时可下单
+  // （emailVerified=false 是真实状态，不再伪造「已验证」）。
+  // 补验证出口：/api/auth/verify-email/resend。
+  if (user && env.REQUIRE_VERIFIED_EMAIL_FOR_CHECKOUT && !emailProofSatisfied(user)) {
     throw forbidden(
       "Please verify your email address before placing an order. Check your inbox for the verification link.",
     );
   }
 
+  const shippingMethod = await findShippingMethodByCode(input.shippingMethod ?? "standard");
   // 已登录时忽略前端传来的 contactEmail，一律以账号邮箱为准（防止伪造收件人）
   const contactEmail = user ? user.email : (input.contactEmail ?? null);
 
   let order: OrderWithItems;
   try {
+    // Fail closed before createOrder mutates stock, coupons, cart rows, or orders.
+    // COD and a verified zero-total quote need no gateway; the transaction rechecks the latter.
+    let readyChannelCode: string | null = null;
+    let allowZeroTotalWithoutChannel = false;
+    if (!shippingMethod.isCashOnDelivery) {
+      const quote = await quoteOrderAmounts({
+        items: input.items,
+        shippingMethod: shippingMethod.code,
+        couponCode: input.couponCode ?? null,
+        userId: user?.id ?? null,
+        email: contactEmail,
+      });
+      allowZeroTotalWithoutChannel = quote.totalUsd <= 0;
+      if (!allowZeroTotalWithoutChannel) {
+        const requestCurrency = parseCurrencyCode((await cookies()).get(CURRENCY_COOKIE)?.value);
+        readyChannelCode = await resolvePaymentChannelForOrder(
+          input.channelCode ?? null,
+          requestCurrency || DEFAULT_CURRENCY,
+        );
+      }
+    }
     order = await createOrder({
       userId: user?.id ?? null,
       contactEmail,
@@ -114,9 +145,10 @@ export const POST = apiHandler(async (req) => {
       // 二者都往下传，由服务端判定优先级（addressId 优先；游客单无 userId 时 addressId 会被拒）
       addressId: input.addressId ?? null,
       shippingAddress: input.shippingAddress ?? null,
-      shippingMethod: input.shippingMethod ?? "standard",
+      shippingMethod: shippingMethod.code,
       note: input.note ?? null,
-      channelCode: input.channelCode ?? null,
+      channelCode: readyChannelCode,
+      allowZeroTotalWithoutChannel,
       couponCode: input.couponCode ?? null,
       // 下单幂等键（边界审计）：此前 schema/service/前端都接了、唯独这里漏传 ——
       // orders.idempotencyKey 恒 NULL，唯一索引形同虚设，双击/重试仍会开两张单。

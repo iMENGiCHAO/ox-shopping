@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { formResolver } from "@/lib/zod-resolver";
 import { z } from "zod";
 import { Globe, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -82,7 +82,7 @@ export default function AdminSettingsPage() {
   const [siteLogoDarkArtwork, setSiteLogoDarkArtwork] = React.useState(false);
 
   const form = useForm<SettingsFormValues>({
-    resolver: zodResolver(settingsFormSchema),
+    resolver: formResolver(settingsFormSchema),
     defaultValues: DEFAULT_VALUES,
   });
 

@@ -17,12 +17,7 @@ import {
   verifyAccessToken,
   verifyRefreshToken,
 } from "@/lib/auth/jwt";
-import {
-  forbidden,
-  passwordChangeRequired,
-  replayDetected,
-  unauthorized,
-} from "@/lib/errors";
+import { forbidden, passwordChangeRequired, replayDetected, unauthorized } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import type { SessionUser } from "@/types/api";
 
@@ -73,7 +68,14 @@ export function clearPasswordChangeRequiredCookie(res: NextResponse): void {
 export function toSessionUser(
   user: Pick<
     User,
-    "id" | "email" | "name" | "role" | "status" | "emailVerified" | "mustChangePassword"
+    | "id"
+    | "email"
+    | "name"
+    | "role"
+    | "status"
+    | "emailVerified"
+    | "emailVerifiedAt"
+    | "mustChangePassword"
   >,
 ): SessionUser {
   return {
@@ -83,6 +85,7 @@ export function toSessionUser(
     role: user.role as SessionUser["role"],
     status: user.status as SessionUser["status"],
     emailVerified: user.emailVerified,
+    emailVerifiedAt: user.emailVerifiedAt,
     mustChangePassword: user.mustChangePassword,
   };
 }
@@ -102,6 +105,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       role: true,
       status: true,
       emailVerified: true,
+      emailVerifiedAt: true,
       mustChangePassword: true,
     },
   });
@@ -225,6 +229,7 @@ async function rotateSessionOnce(refreshToken: string, tokenHash: string): Promi
       role: true,
       status: true,
       emailVerified: true,
+      emailVerifiedAt: true,
       mustChangePassword: true,
     },
   });

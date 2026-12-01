@@ -19,7 +19,9 @@ const VIEWPORT = { width: 1216, height: 900 };
 const results = [];
 function check(name, actual, ok, expected) {
   results.push({ name, ok });
-  console.log(`${ok ? "✅" : "❌"} ${name.padEnd(34)} 实际=${actual}${ok ? "" : `  期望=${expected}`}`);
+  console.log(
+    `${ok ? "✅" : "❌"} ${name.padEnd(34)} 实际=${actual}${ok ? "" : `  期望=${expected}`}`,
+  );
 }
 
 const browser = await chromium.launch();
@@ -46,6 +48,7 @@ const browser = await chromium.launch();
     const rows = j?.data ?? [];
     return rows.find((p) => (p.stock ?? 0) > 0)?.slug ?? rows[0]?.slug ?? null;
   });
+  check("PDP 商品覆盖", slug ?? "(none)", Boolean(slug), "at least one product");
   if (slug) {
     // PDP 冷编译时页面会先到、图片后到，若不预热，后面的几何测量会读到 0×0。
     const t0 = Date.now();
@@ -71,7 +74,9 @@ const browser = await chromium.launch();
     const mr = media?.getBoundingClientRect();
     const cards = [...document.querySelectorAll('a[href*="/products/"]')];
     const row2 = cards[3]?.getBoundingClientRect();
-    const ap = [...document.querySelectorAll("h2, h1")].find((h) => /All Products/i.test(h.textContent || ""));
+    const ap = [...document.querySelectorAll("h2, h1")].find((h) =>
+      /All Products/i.test(h.textContent || ""),
+    );
     const apcs = ap ? getComputedStyle(ap) : null;
     const apr = ap?.getBoundingClientRect();
     return {
@@ -107,7 +112,12 @@ const browser = await chromium.launch();
   //   卡片 365×430、首行 y=555 ⇒ 行 pitch = 430 + 64 = 494。
   // ⚠️ 此前这里写 48 / 341 / 470 —— 那是**集合页**（卡 408、列距 60）的值，
   //    首页的列距是 **12px**，两者刻意不同。期望值写错会让脚本在正确代码上报红。
-  check("首页网格列间距 12px", `${home.gridColGap}px`, Math.abs(home.gridColGap - 12) <= 1, "12px±1");
+  check(
+    "首页网格列间距 12px",
+    `${home.gridColGap}px`,
+    Math.abs(home.gridColGap - 12) <= 1,
+    "12px±1",
+  );
   check("首页网格左缘 48px", `${home.gridLeft}px`, Math.abs(home.gridLeft - 48) <= 1, "48px±1");
   check("首页卡片 365 宽", `${home.cardW}px`, Math.abs(home.cardW - 365) <= 2, "365px±2");
   check(
@@ -118,7 +128,12 @@ const browser = await chromium.launch();
   );
   check("首页行 pitch 494px", `${home.rowPitch}px`, Math.abs(home.rowPitch - 494) <= 3, "494px±3");
   check("首页首行卡片顶 y=555", `y=${home.cardTop}`, Math.abs(home.cardTop - 555) <= 2, "y=555±2");
-  check("All Products 26px/400", `${home.apSize}/${home.apWeight}`, home.apSize === "26px" && home.apWeight === "400", "26px/400");
+  check(
+    "All Products 26px/400",
+    `${home.apSize}/${home.apWeight}`,
+    home.apSize === "26px" && home.apWeight === "400",
+    "26px/400",
+  );
   check("All Products 行盒顶 y=472", `y=${home.apTop}`, Math.abs(home.apTop - 472) <= 2, "y=472±2");
 
   // ── PLP /collections/all ──────────────────────────────
@@ -166,7 +181,12 @@ const browser = await chromium.launch();
   check("PLP 3 列", `${plp.cols}`, plp.cols === 3, "3");
   check("PLP 列间距 48px", `${plp.colGap}px`, Math.abs(plp.colGap - 48) <= 1, "48px±1");
   check("PLP 卡片 341 宽", `${plp.cardW}px`, Math.abs(plp.cardW - 341) <= 2, "341px±2");
-  check("PLP 卡片媒体 341×341", `${plp.mediaW}×${plp.mediaH}`, Math.abs(plp.mediaW - plp.mediaH) <= 1 && Math.abs(plp.mediaW - 341) <= 2, "341×341±2");
+  check(
+    "PLP 卡片媒体 341×341",
+    `${plp.mediaW}×${plp.mediaH}`,
+    Math.abs(plp.mediaW - plp.mediaH) <= 1 && Math.abs(plp.mediaW - 341) <= 2,
+    "341×341±2",
+  );
   check("PLP 行 pitch 470px", `${plp.pitch}px`, Math.abs(plp.pitch - 470) <= 3, "470px±3");
   check("PLP 首行卡片顶 y=274", `y=${plp.cardTop}`, Math.abs(plp.cardTop - 274) <= 3, "y=274±3");
 
@@ -192,7 +212,10 @@ const browser = await chromium.launch();
     let surfaceBg = "";
     while (surface && surface !== document.body) {
       const bg = getComputedStyle(surface).backgroundColor;
-      if (bg && bg !== "rgba(0, 0, 0, 0)") { surfaceBg = bg; break; }
+      if (bg && bg !== "rgba(0, 0, 0, 0)") {
+        surfaceBg = bg;
+        break;
+      }
       surface = surface.parentElement;
     }
     return {
@@ -211,16 +234,46 @@ const browser = await chromium.launch();
       count: links.length,
     };
   });
-  check("collections 底色 rgb(239,239,239)", coll.surfaceBg, coll.surfaceBg === "rgb(239, 239, 239)", "rgb(239,239,239)");
+  check(
+    "collections 底色 rgb(239,239,239)",
+    coll.surfaceBg,
+    coll.surfaceBg === "rgb(239, 239, 239)",
+    "rgb(239,239,239)",
+  );
   check("collections 4 张卡", `${coll.count}`, coll.count === 4, "4");
   check("collections 3 列", `${coll.cols}`, coll.cols === 3, "3");
   check("collections 间距 30px", `${coll.gap}px`, Math.abs(coll.gap - 30) <= 1, "30px±1");
-  check("collections 卡片 353×353", `${coll.cardW}×${coll.cardH}`, Math.abs(coll.cardW - coll.cardH) <= 1 && Math.abs(coll.cardW - 353) <= 2, "353×353±2");
-  check("collections 列 pitch 383px", `${coll.colPitch}px`, Math.abs(coll.colPitch - 383) <= 3, "383px±3");
-  check("collections 卡片顶 y=214", `y=${coll.cardTop}`, Math.abs(coll.cardTop - 214) <= 3, "y=214±3");
-  check("collections 标题白字", coll.capColor, coll.capColor === "rgb(255, 255, 255)", "rgb(255,255,255)");
+  check(
+    "collections 卡片 353×353",
+    `${coll.cardW}×${coll.cardH}`,
+    Math.abs(coll.cardW - coll.cardH) <= 1 && Math.abs(coll.cardW - 353) <= 2,
+    "353×353±2",
+  );
+  check(
+    "collections 列 pitch 383px",
+    `${coll.colPitch}px`,
+    Math.abs(coll.colPitch - 383) <= 3,
+    "383px±3",
+  );
+  check(
+    "collections 卡片顶 y=214",
+    `y=${coll.cardTop}`,
+    Math.abs(coll.cardTop - 214) <= 3,
+    "y=214±3",
+  );
+  check(
+    "collections 标题白字",
+    coll.capColor,
+    coll.capColor === "rgb(255, 255, 255)",
+    "rgb(255,255,255)",
+  );
   check("collections 标题 20px", coll.capSize, coll.capSize === "20px", "20px");
-  check("collections 标题左内缩 48px", `${coll.capLeft - coll.cardLeft}px`, Math.abs(coll.capLeft - coll.cardLeft - 48) <= 2, "48px±2");
+  check(
+    "collections 标题左内缩 48px",
+    `${coll.capLeft - coll.cardLeft}px`,
+    Math.abs(coll.capLeft - coll.cardLeft - 48) <= 2,
+    "48px±2",
+  );
 
   // ── cart 空态 ─────────────────────────────────────────
   // ⚠️ 空态要等**客户端**购物车请求（`/api/cart`）完成后才渲染 ——
@@ -251,9 +304,19 @@ const browser = await chromium.launch();
     };
   });
   check("cart 空态标题顶 y=329", `y=${cart.headTop}`, Math.abs(cart.headTop - 329) <= 3, "y=329±3");
-  check(`cart 按钮「${cart.btnText}」宽 174px`, `${cart.btnW}px`, Math.abs(cart.btnW - 174) <= 2, "174px±2");
+  check(
+    `cart 按钮「${cart.btnText}」宽 174px`,
+    `${cart.btnW}px`,
+    Math.abs(cart.btnW - 174) <= 2,
+    "174px±2",
+  );
   check("cart 按钮高 46px", `${cart.btnH}px`, Math.abs(cart.btnH - 46) <= 1, "46px±1");
-  check("cart 按钮底色 rgb(28,28,28)", cart.btnBg, cart.btnBg === "rgb(28, 28, 28)", "rgb(28,28,28)");
+  check(
+    "cart 按钮底色 rgb(28,28,28)",
+    cart.btnBg,
+    cart.btnBg === "rgb(28, 28, 28)",
+    "rgb(28,28,28)",
+  );
 
   // ── PDP ───────────────────────────────────────────────
   if (slug) {
@@ -281,7 +344,12 @@ const browser = await chromium.launch();
         .slice(0, 3)
         .map((i) => {
           const r = i.getBoundingClientRect();
-          return { top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), left: Math.round(r.left) };
+          return {
+            top: Math.round(r.top),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            left: Math.round(r.left),
+          };
         });
       return {
         mainW: mr ? Math.round(mr.width) : 0,
@@ -296,7 +364,12 @@ const browser = await chromium.launch();
         thumbs,
       };
     });
-    check("PDP 主图 592×592", `${pdp.mainW}×${pdp.mainH}`, Math.abs(pdp.mainW - 592) <= 3 && Math.abs(pdp.mainH - 592) <= 3, "592×592±3");
+    check(
+      "PDP 主图 592×592",
+      `${pdp.mainW}×${pdp.mainH}`,
+      Math.abs(pdp.mainW - 592) <= 3 && Math.abs(pdp.mainH - 592) <= 3,
+      "592×592±3",
+    );
     check("PDP 主图顶 y=113", `y=${pdp.mainTop}`, Math.abs(pdp.mainTop - 113) <= 3, "y=113±3");
     check("PDP 媒体列 728px", `${pdp.mediaCol}px`, Math.abs(pdp.mediaCol - 728) <= 3, "728px±3");
     check("PDP 信息栏 312px", `${pdp.infoCol}px`, Math.abs(pdp.infoCol - 312) <= 3, "312px±3");
@@ -305,9 +378,24 @@ const browser = await chromium.launch();
     check("PDP 加购按钮方角", pdp.addBtnRadius, /^0(px)?$/.test(pdp.addBtnRadius), "0px");
     const t0 = pdp.thumbs[0];
     const t1 = pdp.thumbs[1];
-    check("PDP 缩略图 52×52", t0 ? `${t0.w}×${t0.h}` : "(未找到)", !!t0 && Math.abs(t0.w - 52) <= 2 && Math.abs(t0.h - 52) <= 2, "52×52±2");
-    check("PDP 缩略图图间距 20px", t0 && t1 ? `${t1.top - t0.top - t0.h}px` : "(未找到)", !!t0 && !!t1 && Math.abs(t1.top - t0.top - t0.h - 20) <= 2, "20px±2");
-    check("PDP 缩略图盒左缘 48px", t0 ? `${t0.left}px` : "(未找到)", !!t0 && Math.abs(t0.left - 50) <= 3, "≈50px(盒 48 + 居中偏移 2)");
+    check(
+      "PDP 缩略图 52×52",
+      t0 ? `${t0.w}×${t0.h}` : "(未找到)",
+      !!t0 && Math.abs(t0.w - 52) <= 2 && Math.abs(t0.h - 52) <= 2,
+      "52×52±2",
+    );
+    check(
+      "PDP 缩略图图间距 20px",
+      t0 && t1 ? `${t1.top - t0.top - t0.h}px` : "(未找到)",
+      !!t0 && !!t1 && Math.abs(t1.top - t0.top - t0.h - 20) <= 2,
+      "20px±2",
+    );
+    check(
+      "PDP 缩略图盒左缘 48px",
+      t0 ? `${t0.left}px` : "(未找到)",
+      !!t0 && Math.abs(t0.left - 50) <= 3,
+      "≈50px(盒 48 + 居中偏移 2)",
+    );
 
     // ── PDP 两栏断点必须正好在 1000px ──
     // 历史取证（2026-09 上游对齐阶段，取证脚本已移除）：用同一条截图通道同时看
@@ -354,7 +442,14 @@ const browser = await chromium.launch();
   const csrf = (await actx.cookies()).find((c) => /csrf/i.test(c.name))?.value || "";
   const login = await api.post(BASE + "/api/auth/login", {
     data: { email: "admin@example.com", password: "Admin@123456", scope: "admin" },
-    headers: { "x-csrf-token": csrf, "content-type": "application/json" },
+    // Playwright APIRequestContext does not send Secure cookies over plain HTTP.
+    // The production preview still requires double-submit CSRF, so send the observed
+    // cookie explicitly instead of weakening the application's production guard.
+    headers: {
+      "x-csrf-token": csrf,
+      "content-type": "application/json",
+      cookie: `csrf_token=${csrf}`,
+    },
   });
   if (login.ok()) {
     const p2 = await actx.newPage();
@@ -363,17 +458,20 @@ const browser = await chromium.launch();
     await p2.waitForTimeout(2500);
     const admin = await p2.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
-      const btn = document.querySelector("main button, aside button");
       return {
         scoped: document.documentElement.className.includes("admin-theme"),
         radius: root.getPropertyValue("--radius").trim(),
-        btnRadius: btn ? getComputedStyle(btn).borderRadius : "?",
         bodyBg: getComputedStyle(document.body).backgroundColor,
       };
     });
     check("admin .admin-theme 作用域", `${admin.scoped}`, admin.scoped, "true");
-    check("admin 圆角 8px", admin.btnRadius, admin.btnRadius === "8px", "8px");
-    check("admin 冷调浅灰底", admin.bodyBg, admin.bodyBg === "rgb(244, 246, 248)", "rgb(244,246,248)");
+    check(
+      "admin 圆角 14px",
+      admin.radius,
+      admin.radius.endsWith("rem") && parseFloat(admin.radius) === 0.875,
+      "0.875rem",
+    );
+    check("admin 浅灰底", admin.bodyBg, admin.bodyBg === "rgb(244, 244, 245)", "rgb(244,244,245)");
 
     await p2.goto(BASE + "/admin/orders", { waitUntil: "domcontentloaded" });
     await p2.waitForTimeout(2500);
@@ -385,14 +483,21 @@ const browser = await chromium.launch();
       ).length;
       return { hasTable: true, stickyRight };
     });
-    check("admin 订单表 sticky 操作列", `${table.stickyRight}`, table.hasTable && table.stickyRight > 0, ">0");
+    check(
+      "admin 订单表 sticky 操作列",
+      `${table.stickyRight}`,
+      table.hasTable && table.stickyRight > 0,
+      ">0",
+    );
   } else {
-    console.log("⚠ admin 登录失败，跳过 admin 断言");
+    check("admin 登录覆盖", login.status(), false, "successful admin login");
   }
 
   await browser.close();
   const failed = results.filter((r) => !r.ok);
-  console.log(`\n共 ${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
+  console.log(
+    `\n共 ${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`,
+  );
   if (failed.length) {
     console.log("失败项：");
     for (const f of failed) console.log("  - " + f.name);

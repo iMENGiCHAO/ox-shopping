@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { formResolver } from "@/lib/zod-resolver";
 import { addressSchema, type AddressInput } from "@/lib/validations/address";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,7 +43,7 @@ export function AddressForm({ open, onOpenChange, initial, onSaved }: AddressFor
   const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<AddressInput>({
-    resolver: zodResolver(addressSchema),
+    resolver: formResolver(addressSchema),
     defaultValues: {
       recipientName: initial?.recipientName ?? "",
       phone: initial?.phone ?? "",

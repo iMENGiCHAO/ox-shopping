@@ -441,6 +441,18 @@ export function OrderDetailDrawer({
                   <span className="text-muted-foreground">运费</span>
                   <span>{formatMoney(current.shippingFee, currency)}</span>
                 </div>
+                {Number(current.discount ?? 0) > 0 ? (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">折扣</span>
+                    <span>−{formatMoney(current.discount, currency)}</span>
+                  </div>
+                ) : null}
+                {current.isCashOnDelivery && Number(current.codFee ?? 0) > 0 ? (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">到付费</span>
+                    <span>{formatMoney(current.codFee, currency)}</span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">税费</span>
                   <span>{formatMoney(current.tax, currency)}</span>

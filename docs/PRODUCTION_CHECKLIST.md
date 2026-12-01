@@ -78,6 +78,15 @@
 
 ---
 
+## 〇之四、2026-11-23 商业化整改说明
+
+- 依赖升级 Next 16.4.6 / Zod 4.6.7，生产与全量 audit 0 漏洞；Node 最低 20.18.1。
+- 默认注册仍即用但 emailVerified=false，真实验证才写 emailVerifiedAt；严格注册改一次性不透明 token，口令哈希不落 URL。
+- 生产 Stripe 支持 env 或后台 DB 渠道；mock 的最后回落也有生产门禁；邮件禁止 console/缺凭据假就绪。
+- 上传 complete 必须 owner + pending ticket，网络错误不删对象；迟到支付持久化 PaymentIntent，CANCELLED 保持幂等终态。
+- COD 必须管理员确认线下退款完成后才记 REFUNDED；Cookie 只有 accept-all 才写/消费 dist_ref，自然流量归属保留。
+- 密码审批 CAS、同源 next、预售导出共享过滤、视觉滚动竞态与横幅/水合断言已补回归。
+
 ## 一、必须配置的环境变量（缺一项就不该上线）
 
 | 变量                                                                                                      | 示例                                                       | 用途                                                 |
@@ -87,12 +96,12 @@
 | `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`                                                                | `openssl rand -base64 48`                                  | JWT 双密钥，**生产必须独立随机（<32 位将拒绝启动）** |
 | `PAYMENT_CHANNEL_ENC_KEY`                                                                                 | `openssl rand -base64 48`                                  | 渠道密钥加密主密钥；生产必填                         |
 | `SITE_URL` / `SITE_NAME` / `MAIL_FROM`                                                                    | `https://shop.example.com` / 品牌 / 发件地址               | 绝对链接、发票/SEO 与真实邮件投递                    |
-| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                                                             | `sk_live_...` / `whsec_...`                                | 真实收款；生产 mock 会在启动/preflight 被拒绝        |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`                                                             | `sk_live_...` / `whsec_...`                                | env 或后台 DB Stripe 二选一；生产 mock 默认被拒绝    |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_PUBLIC_URL` | Cloudflare R2 / OSS / AWS                                  | 六项必须齐全；缺任一项生产拒绝启动，不降级 local     |
 | `RESEND_API_KEY` 或 `SMTP_*`                                                                              | -                                                          | **找回密码依赖真实邮件；生产禁止 console**           |
 | `SENTRY_DSN` / `SENTRY_ENVIRONMENT` / `SENTRY_RELEASE`                                                    | Sentry 项目 DSN / `production` / git SHA                   | 5xx 告警与发布定位                                   |
 | `TZ` / `APP_TIMEZONE`                                                                                     | `UTC`                                                      | 容器时区与显式 IANA 时区；两者须一致                 |
-| `DISTRIBUTION_ENABLED`                                                                                    | `true` / `false`                                           | 分销模块总开关；`false` = API 全 404、入口隐藏       |
+| `DISTRIBUTION_ENABLED`                                                                                    | `true` / `false`                                           | 生产 Compose 默认 false，合规签署后显式 true         |
 
 开发环境可以有降级兜底，**生产没有 local 存储/console 邮件/mock 支付兜底**。逐项打勾再上线。
 
@@ -114,7 +123,7 @@ npm run admin:create -- admin@yourdomain.com 'StrongPass!2026'   # 生产首个�
 - 每季度在**空临时库**运行 `scripts/restore-db.sh` 恢复演练，记录 RPO/RTO；禁止以生产库做首次恢复
 - `AuditLog` 写得比较频（每小时千行级），scheduler 默认保留 3 年（1095 天）后清理；更严格合规市场按当地法务上调窗口或改为归档导出，归档与备份策略必须一并演练
 - 慢查询：开启 `log_min_duration_statement = 500ms` 观察一周
-- [ ] `/api/healthz`（livez）返回 200 且不依赖 DB；`/healthz`（readyz）真实查询 DB，故障时返回 503
+- [ ] `/api/healthz`（livez）返回 200 且不依赖 DB；`/healthz`（readyz）同时检查 DB、真实 Stripe（env/DB）与运行时邮件，任一不可用返回 503
 
 ### 三之二、优惠券上线检查项（2026-09-18 新增体系）
 
@@ -182,12 +191,16 @@ stripe listen --forward-to https://shop.example.com/api/webhooks/stripe
 已内置（不用动代码）。**以下数值以 `src/**/route.ts` 里的 `rateLimit({...})` 调用为准（2026-09-20 逐条核对）**：
 
 - **登录**：单 IP+单邮箱 5 次/分钟；**硬锁**：单 IP×邮箱 连错 5 次锁 **15 分钟**（键含 IP：攻击者只能锁自己的 IP 组合，不再能锁死受害者账号；成功登录即清零）；**跨 IP 节流**：同一邮箱累计 10 次口令失败硬锁 15 分钟，第 4 次起响应前追加指数延迟（0.5s→10s 封顶）——两层都只在真实口令失败后计数，未知邮箱探测烧不动计数器。后台登录带 `scope:"admin"`，非 ADMIN/SUPPORT 直接 403（不建会话）
-- **注册**：单 IP 3 次/分钟 + 全局 100 次/小时；另有蜜罐字段（`company` 非空静默拒绝）
+- **注册**：另有蜜罐字段（`company` 非空静默拒绝）
+- **注册（2026-10-22 安全批次）**：单 IP 3 次/分钟 + 全局 100 次/小时 + **单邮箱 3 次/小时**（新增，是枚举探测的主闸门）
+  - **默认「注册即用」**：提交即建号 + 自动登录，顾客零摩擦。代价：「该邮箱已注册」是枚举信号（行业惯例）；已用按邮箱限流 + 审计留痕 + 失败路径 bcrypt 耗时对齐压住
+  - **严格模式**（`REGISTER_REQUIRE_EMAIL_VERIFICATION=true`）：提交只发确认邮件，**不建号、不下发会话**，账号在点开链接并核对口令后才创建 —— 接口层零枚举（状态码/响应体/Cookie 全统一），代价是顾客多点一次邮件、完成注册单 IP 10 次/10 分钟
 - **找回密码申请（B-2）**：单 IP 3 次/分钟 + 单邮箱 3 次/小时；同一账号同时只允许一份在途申请
 - **重置密码（token 流程）**：单 IP 10 次/小时；**邮箱验证重发**：单用户 3 次/10 分钟
 - **到货提醒订阅**：单邮箱 5 次/小时（另有同 IP 20 次/小时桶防轮换邮箱灌库）
 - **下单创建**：单用户 5 次/10 分钟；**优惠券应用**：20 次/10 分钟；**模拟支付**：单订单 10 次/分钟
 - **会话刷新**：单 IP 10 次/分钟（另含 refresh token 重放检测与 60s 并发宽限）
+- **后台写操作（2026-10-22 安全批次）**：此前 79 个后台路由只有 5 个带限流 —— 现已补齐：普通后台写操作**单管理员 60 次/10 分钟**；**分销**写操作（结算/冲正/提现审批/佣金调整）**单管理员 30 次/10 分钟**；后台导出**单管理员 4 次/10 分钟**。限流键一律用**管理员 userId**（不是 IP：多管理员可能同出口 IP）
 - CSRF double-submit、JWT Refresh 重放检测、bcrypt cost 默认 12（`BCRYPT_ROUNDS` 可调，**生产低于 10 拒绝启动**）
 - **强制改密门控**：临时密码首登被 `pwd_change_required` cookie + `requireUser()` 双重限制（见 §〇之二）
 - CSP、X-Frame-Options=SAMEORIGIN（`next.config.js` 与 `deploy/nginx.conf` 均为 SAMEORIGIN，如需 DENY 两处必须同改）、X-Content-Type-Options=nosniff

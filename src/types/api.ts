@@ -29,6 +29,8 @@ export interface SessionUser {
   role: "ADMIN" | "CUSTOMER" | "SUPPORT";
   status: "ACTIVE" | "DISABLED";
   emailVerified: boolean;
+  /** 真实邮箱验证时间：null = 从未真实验证（含存量 true 行，迁移不回填） */
+  emailVerifiedAt: Date | null;
   /** 管理员已发放临时密码，须先改密（见 `requireUser` 的强制门控） */
   mustChangePassword: boolean;
 }

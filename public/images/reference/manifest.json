@@ -1,0 +1,47 @@
+{
+  "capturedAt": "2026-11-29T03:52:00+08:00",
+  "referenceOrigin": "https://shop.x.com",
+  "note": "Original response bytes saved without resizing or transcoding. Reference imagery requires the appropriate production usage rights.",
+  "assets": [
+    {
+      "path": "/images/reference/home-ox-collection.jpg",
+      "slot": "homepage left collection hero",
+      "sourceUrl": "https://shop.x.com/cdn/shop/files/X_Model_v4.jpg?v=1763698583&width=2000",
+      "contentType": "image/jpeg",
+      "width": 2000,
+      "height": 1121,
+      "bytes": 137882,
+      "sha256": "4731139d59eb0f281ad3c7647c455b994b383eccfd5453ee093e6d71e2a014b1"
+    },
+    {
+      "path": "/images/reference/home-ox-essentials-collection.jpg",
+      "slot": "homepage right collection hero",
+      "sourceUrl": "https://shop.x.com/cdn/shop/files/xAI_Model.png?v=1763696117&width=2000",
+      "contentType": "image/jpeg",
+      "width": 2000,
+      "height": 1121,
+      "bytes": 111880,
+      "sha256": "debc5bd52d2ad728963109eda95dd1051b7f2db496126712497e8bd4281ae876"
+    },
+    {
+      "path": "/images/reference/ox-collection-landing.png",
+      "slot": "X collection landing banner",
+      "sourceUrl": "https://shop.x.com/cdn/shop/files/X_Brand_Merchstore_Landingpage-Crop.png?v=1763653893&width=1920",
+      "contentType": "image/png",
+      "width": 1920,
+      "height": 550,
+      "bytes": 895889,
+      "sha256": "c9ad5b7f864e8245afa214add055f3af5beaf20cdcd3a13158ab3eaed767d625"
+    },
+    {
+      "path": "/images/reference/ox-essentials-landing.png",
+      "slot": "xAI collection landing banner",
+      "sourceUrl": "https://shop.x.com/cdn/shop/files/Rectangle_9.png?v=1763652143&width=1920",
+      "contentType": "image/png",
+      "width": 1920,
+      "height": 536,
+      "bytes": 926665,
+      "sha256": "db11f819e424f9d7a768ad994246d32cd28ed3669de1eeb78fc26d7dd14c0d91"
+    }
+  ]
+}

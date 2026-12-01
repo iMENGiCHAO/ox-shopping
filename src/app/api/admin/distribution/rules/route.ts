@@ -1,8 +1,10 @@
 import { apiHandler, json, readJson } from "@/lib/api";
+import { RATE_LIMITS } from "@/lib/rate-limits";
+import { rateLimit } from "@/lib/rate-limit";
 import { requireAdmin } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
-import { badRequest } from "@/lib/errors";
+import { badRequest, rateLimited } from "@/lib/errors";
 import { commissionRuleSchema } from "@/lib/validations/distribution";
 import { assertDistributionEnabled } from "@/server/services/distribution/http";
 import { ensureDefaultCommissionRules } from "@/server/services/distribution";
@@ -53,6 +55,14 @@ export const GET = apiHandler(async () => {
 export const POST = apiHandler(async (req) => {
   assertDistributionEnabled();
   const actor = await requireAdmin();
+  // 后台分销写操作限流（安全审计 P0-1）：此前 22 个分销管理路由**零限流**，
+  // 被盗的管理员会话可脚本化批量结算/冲正/提现审批（这些操作直接动钱）。
+  // 键用管理员 userId 而不是 IP：多管理员可能共用出口 IP，按 IP 会互相挤占额度。
+  const rl = await rateLimit({
+    key: `admin-dist-write:${actor.id}`,
+    ...RATE_LIMITS.adminDistWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
   const input = await readJson(req, commissionRuleSchema);
   const scopeId = normalizeScopeId(input.scopeType, input.scopeId);
   // ⚠️ 0 = 通用规则（非空哨兵）。唯一键必须含 tierLevel，否则「等级专用规则」会

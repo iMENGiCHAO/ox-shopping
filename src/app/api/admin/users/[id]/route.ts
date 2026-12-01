@@ -1,5 +1,5 @@
 import { apiHandler, json, readJson } from "@/lib/api";
-import { badRequest, notFound } from "@/lib/errors";
+import { badRequest, notFound, rateLimited } from "@/lib/errors";
 import { requireAdmin } from "@/lib/auth/session";
 import { serializeOrder } from "@/server/serializers";
 import { audit } from "@/lib/audit";
@@ -9,6 +9,8 @@ import { revokeAllUserTokens } from "@/lib/auth/session";
 import { anonymizeAccountData } from "@/lib/auth/account-deletion";
 import { routeParam } from "@/app/api/_lib/params";
 import { sendMail } from "@/lib/mail";
+import { rateLimit } from "@/lib/rate-limit";
+import { RATE_LIMITS } from "@/lib/rate-limits";
 
 export const runtime = "nodejs";
 
@@ -108,6 +110,13 @@ export const GET = apiHandler(async (req, ctx) => {
 /** PUT /api/admin/users/[id] — 编辑用户(昵称/邮箱/角色/状态) */
 export const PUT = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
   const input = await readJson(req, adminUserUpdateSchema);
 
@@ -179,6 +188,13 @@ export const PUT = apiHandler(async (req, ctx) => {
  */
 export const DELETE = apiHandler(async (req, ctx) => {
   const actor = await requireAdmin();
+  // 后台写操作限流：单管理员 60 次/10 分钟（RATE_LIMITS.adminWrite）
+  const rl = await rateLimit({
+    key: `admin-write:${actor.id}`,
+    ...RATE_LIMITS.adminWrite,
+  });
+  if (!rl.ok) throw rateLimited("Too many requests, please try again later");
+
   const id = routeParam(ctx.params.id);
 
   if (id === actor.id) throw badRequest("不能删除自己的账号");

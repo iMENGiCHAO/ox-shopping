@@ -16,6 +16,7 @@ import { fetchGuestCartLines, hasLoggedInCookie, GUEST_KEY } from "@/lib/guest-c
 import { effectiveUnitPrice, variantAvailableQuantity } from "@/server/services/variant-stock";
 import { toast } from "sonner";
 import { cn, randomToken } from "@/lib/utils";
+import { getCheckoutPaymentGate } from "@/lib/payment/checkout-gate";
 import {
   AddressLookupIcon,
   CheckoutBreadcrumb,
@@ -363,7 +364,7 @@ export function CheckoutFlow({
         const first = list.find((c) => c.available);
         setSelectedChannel((prev) => prev ?? (first ? first.code : null));
       } catch {
-        // 渠道加载失败：保持 null → 下单走现有 mock 兜底，不阻断结算
+        // 渠道加载失败：保持空列表，支付门禁会阻止创建不可支付的订单。
       }
     })();
     return () => {
@@ -389,7 +390,6 @@ export function CheckoutFlow({
 
   const subtotal = useMemo(() => round2(lines.reduce((s, l) => s + l.subtotal, 0)), [lines]);
   const currentMethod = shippingMethods.find((m) => m.code === shippingMethod);
-
   // 货到付款运费不计入订单总额（发货时收）
   const baseShipping = currentMethod?.isCashOnDelivery ? 0 : (currentMethod?.fee ?? 0);
   const freeOver = currentMethod?.freeOver ?? 0;
@@ -423,6 +423,18 @@ export function CheckoutFlow({
     },
     rate,
   );
+  const paymentGate = getCheckoutPaymentGate(
+    payChannels,
+    selectedChannel,
+    currentMethod?.isCashOnDelivery ?? false,
+    shown.total,
+  );
+  const paymentGateMessage =
+    paymentGate === "NO_READY_CHANNEL"
+      ? `${t("Payment method")}: ${t("Not available yet")}`
+      : t("Please select a payment method");
+  const paymentStepBlocked =
+    !currentMethod?.isCashOnDelivery && shown.total > 0 && paymentGate !== null;
   const showUser = (userAmount: number) => formatAmount(userAmount, currencyCode);
 
   /** 下单/试算用的条目（与服务端 orderItemInputSchema 同形） */
@@ -592,10 +604,8 @@ export function CheckoutFlow({
         setStep("review");
         return;
       }
-      // 没有任何可用渠道时不允许拦路：下单走服务端 mock 兜底
-      const hasAvailable = payChannels.some((c) => c.available);
-      if (hasAvailable && !selectedChannel) {
-        toast.error(t("Please select a payment method"));
+      if (paymentStepBlocked) {
+        toast.error(paymentGateMessage);
         return;
       }
       setStep("review");
@@ -613,10 +623,15 @@ export function CheckoutFlow({
     // 扣一份库存）；成功跳转后组件卸载即失效。ref 变更不触发重渲染。
     // randomUUID 仅 secure context（HTTPS/localhost）可用：纯 HTTP 部署下抛
     // TypeError 下单不可用 —— 回退 getRandomValues（lib/utils 的 randomToken 不受限）。
-    const idemKey = idemKeyRef.current ?? (window.isSecureContext ? crypto.randomUUID() : randomToken(16));
+    const idemKey =
+      idemKeyRef.current ?? (window.isSecureContext ? crypto.randomUUID() : randomToken(16));
     idemKeyRef.current = idemKey;
     if (lines.length === 0) {
       toast.error(t("Your order has no items"));
+      return;
+    }
+    if (paymentStepBlocked) {
+      toast.error(paymentGateMessage);
       return;
     }
     setSubmitting(true);
@@ -916,11 +931,7 @@ export function CheckoutFlow({
                   />
                 ) : null}
                 {taxRate > 0 ? (
-                  <SummaryRow
-                    className="mt-[11px]"
-                    label={t("Tax")}
-                    value={showUser(shown.tax)}
-                  />
+                  <SummaryRow className="mt-[11px]" label={t("Tax")} value={showUser(shown.tax)} />
                 ) : null}
                 {/* Total 与 Shipping 间距 21：原站 Shipping 字形顶 220 → Total 字形顶 256（差 36），
                     Shipping 行高 15，故 gap = 36 − 15 = 21。 */}
@@ -1275,9 +1286,12 @@ export function CheckoutFlow({
         {step === "payment" ? (
           <section className="space-y-[10px]">
             <h2 className={CK.h2}>{t("Payment method")}</h2>
-            {payChannels.length === 0 ? (
-              <p className={CK.muted}>{t("Not available yet")}</p>
-            ) : (
+            {paymentStepBlocked ? (
+              <p role="alert" className="text-[13px] text-destructive">
+                {paymentGateMessage}
+              </p>
+            ) : null}
+            {payChannels.length > 0 ? (
               <div className="space-y-[10px]">
                 {payChannels.map((c) => {
                   const selected = selectedChannel === c.code;
@@ -1318,13 +1332,18 @@ export function CheckoutFlow({
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </section>
         ) : null}
 
         {step === "review" ? (
           <section className="space-y-[10px]">
             <h2 className={CK.h2}>{t("Review")}</h2>
+            {paymentStepBlocked ? (
+              <p role="alert" className="text-[13px] text-destructive">
+                {paymentGateMessage}
+              </p>
+            ) : null}
             <dl className="space-y-4 text-[14px]">
               <div className="flex justify-between gap-6">
                 <dt className="text-[#707070]">{t("Contact")}</dt>
@@ -1397,7 +1416,9 @@ export function CheckoutFlow({
           <button
             type="button"
             className={CK.primaryBtn}
-            disabled={submitting}
+            disabled={
+              submitting || ((step === "payment" || step === "review") && paymentStepBlocked)
+            }
             onClick={() => (step === "review" ? void handleSubmit() : void goNext())}
           >
             {primaryLabel}

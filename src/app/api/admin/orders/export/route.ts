@@ -1,5 +1,5 @@
 import { apiHandler, searchParam } from "@/lib/api";
-import { badRequest, rateLimited } from "@/lib/errors";
+import { rateLimited } from "@/lib/errors";
 import { requireStaff } from "@/lib/auth/session";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
@@ -8,20 +8,9 @@ import { toCsv, normalizeRows } from "@/lib/csv";
 import { ORDER_STATUS_LABELS } from "@/lib/order-status";
 import { rateLimit } from "@/lib/rate-limit";
 import { RATE_LIMITS } from "@/lib/rate-limits";
-import type { OrderStatus } from "@prisma/client";
-import { Prisma } from "@prisma/client";
+import { buildAdminOrderWhere } from "@/server/services/admin-order-filter";
 
 export const runtime = "nodejs";
-
-const ORDER_STATUSES: OrderStatus[] = [
-  "PENDING_PAYMENT",
-  "PAID",
-  "PROCESSING",
-  "SHIPPED",
-  "DELIVERED",
-  "CANCELLED",
-  "REFUNDED",
-];
 
 /** GET /api/admin/orders/export — 订单 CSV 导出(上限 5000 条) */
 export const GET = apiHandler(async (req) => {
@@ -39,30 +28,7 @@ export const GET = apiHandler(async (req) => {
   const from = searchParam(sp, "from");
   const to = searchParam(sp, "to");
 
-  const where: Prisma.OrderWhereInput = {};
-  if (status && (ORDER_STATUSES as string[]).includes(status)) {
-    where.status = status as OrderStatus;
-  }
-  if (q) {
-    where.OR = [
-      { orderNumber: { contains: q, mode: "insensitive" } },
-      { addressSnapshot: { path: ["recipientName"], string_contains: q } },
-    ];
-  }
-  if (from || to) {
-    const fromDate = from ? new Date(from) : undefined;
-    const toDate = to ? new Date(to) : undefined;
-    if (
-      (fromDate && Number.isNaN(fromDate.getTime())) ||
-      (toDate && Number.isNaN(toDate.getTime()))
-    ) {
-      throw badRequest("日期格式不正确");
-    }
-    const createdAt: Prisma.DateTimeFilter = {};
-    if (fromDate) createdAt.gte = fromDate;
-    if (toDate) createdAt.lte = toDate;
-    where.createdAt = createdAt;
-  }
+  const where = buildAdminOrderWhere({ status, q, from, to, presale: searchParam(sp, "presale") });
 
   const EXPORT_LIMIT = 5000;
   const orders = await prisma.order.findMany({
@@ -86,6 +52,11 @@ export const GET = apiHandler(async (req) => {
       货币: o.currency,
       金额: Number(o.total),
       运费: Number(o.shippingFee),
+      小计: Number(o.subtotal),
+      税额: Number(o.tax),
+      折扣: Number(o.discount),
+      优惠券: o.couponCode ?? "",
+      COD费用: Number(o.codFee ?? 0),
       支付方式: o.paymentProvider ?? "",
       下单时间: o.createdAt.toISOString(),
       支付时间: o.paidAt?.toISOString() ?? "",
@@ -94,10 +65,24 @@ export const GET = apiHandler(async (req) => {
       return [{ ...head, 商品名称: "", SKU: "", 规格: "", 数量: "", 单价: "" }];
     }
     return o.items.map((it, idx) => ({
-      ...(idx === 0 ? head : { ...head, 金额: "", 运费: "" }),
+      ...(idx === 0
+        ? head
+        : {
+            ...head,
+            金额: "",
+            运费: "",
+            小计: "",
+            税额: "",
+            折扣: "",
+            优惠券: "",
+            COD费用: "",
+          }),
       商品名称: it.productName,
       SKU: it.sku,
-      规格: (it.attributes as { name: string; value: string }[] | null)?.map((a) => `${a.name}:${a.value}`).join(" / ") ?? "",
+      规格:
+        (it.attributes as { name: string; value: string }[] | null)
+          ?.map((a) => `${a.name}:${a.value}`)
+          .join(" / ") ?? "",
       数量: it.quantity,
       单价: Number(it.price),
     }));
@@ -110,7 +95,13 @@ export const GET = apiHandler(async (req) => {
     action: "ADMIN_ORDER_EXPORT",
     entity: "Order",
     entityId: "batch",
-    meta: { rows: rows.length, status: status ?? null, q: q ?? null, from: from ?? null, to: to ?? null },
+    meta: {
+      rows: rows.length,
+      status: status ?? null,
+      q: q ?? null,
+      from: from ?? null,
+      to: to ?? null,
+    },
     req,
   });
   // 截断可见（运营审计 4-2）：此前 5000 行静默截断，财务据缺行 CSV 会得出错误

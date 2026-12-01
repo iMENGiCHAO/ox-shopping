@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # 交付分支也必须经过同一套 CI；否则本地验证后推送，GitHub 不会自动复验。
+    branches: [main, editorial-luxury-ui]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +18,7 @@ env:
 jobs:
   lint-typecheck:
     name: Lint & Typecheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +38,7 @@ jobs:
 
   audit:
     name: Dependency Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,7 +57,7 @@ jobs:
 
   migration-gate:
     name: Empty DB Migration Gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -109,7 +111,7 @@ jobs:
             exit "$status"
           fi
           # Prisma schema 无法表达该部分唯一索引；迁移历史有意保留它。
-          unexpected="$(sed '/^-- DropIndex$/d; /^DROP INDEX "withdraw_records_one_inflight_per_user";$/d' "$drift" | sed '/^[[:space:]]*$/d')"
+          unexpected="$(sed '/^-- DropIndex$/d; /^DROP INDEX "withdraw_records_one_inflight_per_user";$/d; /^DROP INDEX "categories_active_home_slot_key";$/d; /^-- DropConstraint$/d; /^ALTER TABLE "categories" DROP CONSTRAINT "categories_home_sort_order_check";$/d' "$drift" | sed '/^[[:space:]]*$/d')"
           if [[ -n "$unexpected" ]]; then
             echo "检测到迁移历史与 schema 的非预期差异："
             cat "$drift"
@@ -122,7 +124,7 @@ jobs:
     # 不可恢复的备份等于没有备份。本 job 在真实 Postgres 上跑完整
     # dump → 建临时库 → restore → 表数/关键表校验 → 清理。
     name: Backup Restore Drill
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [migration-gate]
     timeout-minutes: 15
     services:
@@ -152,11 +154,17 @@ jobs:
       - name: 建表（空库跑全量迁移）
         run: npx prisma migrate deploy
       - name: 备份可恢复性演练
-        run: bash scripts/backup-restore-drill.sh
+        # 不依赖 runner apt 源：同一官方 PG16 镜像提供客户端，避免高版本参数不兼容。
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL \
+            -v "$PWD:/workspace" -w /workspace \
+            postgres:16-alpine \
+            sh -c 'apk add --no-cache bash python3 >/dev/null && bash scripts/backup-restore-drill.sh'
 
   test:
     name: Unit & Integration Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -187,6 +195,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - name: Install PDF verification tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Unit Tests
         run: npm run test:unit
       - name: Integration Tests（自动 db push + seed）
@@ -200,7 +210,7 @@ jobs:
 
   build:
     name: Production Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -218,19 +228,23 @@ jobs:
 
   e2e:
     name: Playwright E2E
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [test]
+    # e2e 与 test 两个 job 各有独立 PG 服务容器，同名 ecommerce_test 互不冲突。
+    # 库名必须与 workflow 级 DATABASE_URL、下方 .env 三者一致：
+    # dotenv/Prisma/Next 都不会覆盖已存在的 process.env，.env 写错库名不生效；
+    # 而 playwright.config.ts 的 _test 后缀守卫也会拒启非 _test 库。
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: ecommerce
           POSTGRES_PASSWORD: ecommerce
-          POSTGRES_DB: ecommerce
+          POSTGRES_DB: ecommerce_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ecommerce -d ecommerce"
+          --health-cmd "pg_isready -U ecommerce -d ecommerce_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -243,7 +257,7 @@ jobs:
       - run: npm ci
       - name: 准备数据库（生产迁移路径 + 种子）
         run: |
-          echo "DATABASE_URL=postgresql://ecommerce:ecommerce@localhost:5432/ecommerce?schema=public" > .env
+          echo "DATABASE_URL=postgresql://ecommerce:ecommerce@localhost:5432/ecommerce_test?schema=public" > .env
           echo "PAYMENT_MODE=mock" >> .env
           echo "MAIL_PROVIDER=console" >> .env
           echo "STORAGE_DRIVER=local" >> .env
@@ -263,7 +277,7 @@ jobs:
 
   docker-smoke:
     name: Final Docker Build & Start Smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [lint-typecheck, audit, migration-gate, test, build, e2e]
     services:
       postgres:
@@ -317,7 +331,7 @@ jobs:
     # depends_on 健康门 / minio 初始化 / db-backup sidecar）。这里跑完整的
     # scripts/smoke-compose.sh：构建→起栈→迁移→种子→健康→关键页→后台登录→日志无 ERROR。
     name: Docker Compose Full-Stack Smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [docker-smoke]
     timeout-minutes: 30
     steps:

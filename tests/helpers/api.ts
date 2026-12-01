@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getClientIp } from "@/lib/server/utils-server";
+import { prisma } from "@/lib/prisma";
 
 /**
  * 集成测试工具：直接调用 Next.js Route Handler（无需启动服务器）。
@@ -108,19 +109,72 @@ export async function login(email: string, password: string, jar = new CookieJar
   return { response: res, jar };
 }
 
-/** 注册并登录，返回 jar 与用户 */
+/**
+ * 注册并登录，返回 jar 与用户对象。
+ *
+ * 注册有两种模式（`REGISTER_REQUIRE_EMAIL_VERIFICATION` 切换），这里都兼容：
+ *   - 默认「注册即用」：`/api/auth/register` 直接建号 + 下发会话；
+ *   - 严格模式：接口只受理申请，账号在 `/api/auth/register/complete` 才落地 ——
+ *     这里用服务端同一套签发函数造令牌（测试与服务端同进程，不必真的收邮件）。
+ *
+ * 返回的 `user` 是**用户对象本身**（`{ id, email, ... }`），不是接口信封。
+ *
+ * 顺带清零注册相关的限流桶：这些桶按 IP / 邮箱计，而集成测试的所有请求
+ * 都来自同一个「假 IP」，且集成测试跑在**同一个进程**（vitest singleFork），
+ * 不清会互相挤占（与被测逻辑无关，属测试噪声）。
+ */
 export async function registerAndLogin(email: string, password = "User@123456") {
   const { POST: registerPost } = await import("@/app/api/auth/register/route");
+  const { POST: completePost } = await import("@/app/api/auth/register/complete/route");
+  const { resetRateLimit } = await import("@/lib/rate-limit");
+
+  for (const ip of ["127.0.0.1", "unknown", testClientKey()]) {
+    await resetRateLimit(`register:${ip}`);
+    await resetRateLimit(`register-complete:${ip}`);
+  }
+  await resetRateLimit("register:__global__");
+  await resetRateLimit(`register-email:${email}`);
+
+  const name = "集成测试用户";
   const res = await callApi(registerPost, {
     method: "POST",
-    body: { email, name: "集成测试用户", password },
+    // 集成用例显式接受推广归因，隐私拒绝路径由 consent-distribution 专项覆盖。
+    cookies: { store_consent: "all" },
+    body: { email, name, password },
+  });
+
+  // 默认模式（注册即用）：响应里就带 user，会话 Cookie 也已下发
+  const body = (await res.clone().json()) as { data?: { user?: { id: string; email: string } } };
+  if (body.data?.user) {
+    const jar = new CookieJar();
+    jar.absorb(res);
+    return { jar, registerResponse: res, user: body.data.user };
+  }
+
+  // 严格模式（REGISTER_REQUIRE_EMAIL_VERIFICATION=true）：账号在「完成注册」才落地。
+  // 确认链接只带不透明令牌（口令哈希只落 pending_registrations），测试从持久
+  // MailOutbox 的确认邮件里取同一个令牌（测试与服务端同进程，不必真的收邮件）。
+  const outbox = await prisma.mailOutbox.findFirst({
+    where: { to: email, template: "register-confirm" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!outbox) throw new Error("严格模式注册未排队确认邮件（MailOutbox 缺 register-confirm 行）");
+  const link = (outbox.data as { link?: string }).link ?? "";
+  const token = new URL(link).searchParams.get("token");
+  if (!token) throw new Error("确认链接缺少不透明 token 参数");
+  const done = await callApi(completePost, {
+    method: "POST",
+    cookies: { store_consent: "all" },
+    body: { token, password },
   });
   const jar = new CookieJar();
-  jar.absorb(res);
+  jar.absorb(done);
+  const doneData = (await getData(done)) as { user: { id: string; email: string } };
   return {
     jar,
     registerResponse: res,
-    user: (await getData(res)) as { id: string; email: string },
+    completeResponse: done,
+    user: doneData.user,
   };
 }
 
