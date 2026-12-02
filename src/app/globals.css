@@ -419,10 +419,14 @@
    与大爷描述的「不同尺寸的窗口下留白大小不同」完全吻合。
 
    处理：横幅组件实测自身高度写入 --cookie-banner-h（见 cookie-consent.tsx），
-   这里给店铺内容容器加等高 padding-bottom —— 页脚整体上移、横幅落在一段
-   等高的垫底空白上。页脚完整可见，横幅仍然常驻可见（GDPR 语义不变）。 */
-body.has-cookie-banner [data-shop-root] {
-  padding-bottom: var(--cookie-banner-h, 0px);
+   页脚后追加等高、同色的黑色补偿带。不能把这段空间放在根容器 padding 里，
+   否则根容器的白色背景会从页脚后露出来；也不能移到 main，否则横幅会遮住页脚文字。 */
+body.has-cookie-banner [data-shop-root]::after {
+  content: "";
+  display: block;
+  flex-shrink: 0;
+  height: var(--cookie-banner-h, 0px);
+  background: hsl(var(--ink));
 }
 
 /* ── 认证页外壳：内容在「顶栏下沿 → 视口底」区间垂直居中 ──
