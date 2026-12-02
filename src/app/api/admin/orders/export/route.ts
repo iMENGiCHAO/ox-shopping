@@ -47,7 +47,8 @@ export const GET = apiHandler(async (req) => {
     const head = {
       订单号: o.orderNumber,
       状态: ORDER_STATUS_LABELS[o.status],
-      用户邮箱: o.user?.email ?? "",
+      // 登录单取账号邮箱；游客单没有 user 关系，必须保留下单联系邮箱供客服对账。
+      用户邮箱: o.user?.email ?? o.contactEmail ?? "",
       收货人: (o.addressSnapshot as { recipientName?: string } | null)?.recipientName ?? "",
       货币: o.currency,
       金额: Number(o.total),

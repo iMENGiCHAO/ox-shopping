@@ -13,6 +13,8 @@ function cookiesOf(jar: { get: (name: string) => string | undefined }) {
   return out;
 }
 
+const GUEST_EXPORT_SUITE = `EXPORT-GUEST-CONTACT-${Date.now()}`;
+
 describe("admin order export filters", () => {
   it("exports only presale orders when presale=true", async () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { email: "user@example.com" } });
@@ -123,6 +125,46 @@ describe("admin order export filters", () => {
     expect(lines[1]).not.toContain("10.00");
     expect(lines[1]).toContain(",,,,,,,,");
     expect(csv.split("\n")[0]).toContain("小计,税额,折扣,优惠券,COD费用");
+    await prisma.order.delete({ where: { id: order.id } });
+  });
+
+  it("uses the guest contact email instead of exporting an empty customer email", async () => {
+    const product = await prisma.product.findFirstOrThrow({ where: { status: "ACTIVE" } });
+    const order = await prisma.order.create({
+      data: {
+        orderNumber: GUEST_EXPORT_SUITE,
+        contactEmail: "guest-export@example.com",
+        accessToken: `${GUEST_EXPORT_SUITE}-secret-token`,
+        status: "PAID",
+        subtotal: 10,
+        shippingFee: 0,
+        tax: 0,
+        discount: 0,
+        total: 10,
+        currency: "USD",
+        exchangeRate: 1,
+        addressSnapshot: { recipientName: "Guest Export" },
+        items: {
+          create: {
+            productId: product.id,
+            productName: product.name,
+            sku: product.sku,
+            price: 10,
+            quantity: 1,
+            subtotal: 10,
+          },
+        },
+      },
+    });
+    const admin = await prisma.user.findUniqueOrThrow({ where: { email: "admin@example.com" } });
+    await resetRateLimit(`admin-export:${admin.id}`);
+    const { jar } = await login("admin@example.com", "Admin@123456");
+    const { GET } = await import("@/app/api/admin/orders/export/route");
+    const response = await callApi(GET, { cookies: cookiesOf(jar) });
+    expect(response.status).toBe(200);
+    const csv = await response.text();
+    expect(csv).toContain("guest-export@example.com");
+    expect(csv).not.toContain(`${GUEST_EXPORT_SUITE}-secret-token`);
     await prisma.order.delete({ where: { id: order.id } });
   });
 });

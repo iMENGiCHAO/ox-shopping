@@ -11,6 +11,14 @@
 > - 上线清单：[docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md)
 > - 历史会话/审计文档已归档清理（以当前文档为最终基准）。
 
+## 2026-12-02 · 第二轮全栈真实性与数据一致性审计
+
+- **权限边界**：后台退款列表的嵌套游客订单统一经过 `serializeOrder`，不再向 ADMIN/SUPPORT 响应泄露免登录 `accessToken` 与内部备注；新增真实游客退款 + SUPPORT 会话回归。
+- **游客数据闭环**：后台订单 CSV 的“用户邮箱”在登录单取账号邮箱、游客单回退到 `contactEmail`，不再出现有联系信息却导出空白的情况；同时验证游客令牌不进入 CSV。
+- **审计纪律**：集合计数等候选经源码与真实数据复核后排除；测试库中的订单异常均定位为测试夹具，不误报为生产数据缺陷。预留支付渠道仍明确标为未接通，不算真实可用功能。
+- **验证**：完整单测 59 文件 445/445、串行集成 39 文件 258/258、E2E 17/17；typecheck/lint/build/qa:static 通过；运行时 sweep 全路由正常、46 条内链零异常、9 个页面无障碍检查通过。
+- **生产边界**：真实 Stripe/Webhook、邮件与 DNS、S3、Redis、Sentry、强密钥、HTTPS/域名、生产迁移、异地备份恢复及素材授权仍需外部验收，代码和 CI 通过不等于生产上线完成。
+
 ## 2026-11-29 · shop.x.com 实图复核与全站商业闭环修复
 
 - **原站实图与槽位**：首页左右图使用当前原站 `X_Model_v4.jpg` / `xAI_Model.png` 原始字节，X Collection 顶图使用 `X_Brand_Merchstore_Landingpage-Crop.png`，Essentials 使用 `Rectangle_9.png`；`public/images/reference/manifest.json` 固定 URL、尺寸和 SHA-256。Essentials 为透明页头 y=0，X Collection 为黑页头后 y=65；Mens/Womens 原站无横幅，本地非原站图已移除。`qa:reference` 六项矩阵全过，原站素材商业使用权仍须取得授权。
