@@ -22,19 +22,21 @@ export function AdminPageHeader({ title, description, actions, className }: Admi
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 pb-2 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-4",
+        "admin-page-header flex flex-col gap-3 pb-2 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-4",
         className,
       )}
     >
       <div className="min-w-0 space-y-1">
         <h1
-          className="truncate text-xl font-semibold tracking-tight text-foreground md:text-2xl"
+          className="admin-page-title truncate text-xl font-semibold tracking-tight text-foreground md:text-2xl"
           title={title}
         >
           {title}
         </h1>
         {description ? (
-          <p className="line-clamp-2 max-w-2xl text-sm text-muted-foreground">{description}</p>
+          <p className="admin-page-description line-clamp-2 max-w-2xl text-sm text-muted-foreground">
+            {description}
+          </p>
         ) : null}
       </div>
       {actions ? (

@@ -63,12 +63,12 @@ function SidebarLink({
       title={item.label}
       data-active={active}
       className={cn(
-        "group relative flex h-9 items-center rounded-md text-[13px] font-medium",
+        "admin-nav-link group relative flex h-9 items-center rounded-md text-[13px] font-medium",
         "outline-none transition-colors duration-150 ease-out",
         "focus-visible:ring-2 focus-visible:ring-ring/40",
         collapsed ? "justify-center px-0" : "gap-2.5 px-3",
         active
-          ? "bg-secondary text-foreground"
+          ? "admin-nav-link-active bg-secondary text-foreground"
           : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
       )}
     >
@@ -204,7 +204,7 @@ export async function AdminShellServer({
       {/* ── 主区域 ─────────────────────────────────────────── */}
       <div className="admin-main flex min-h-screen flex-col lg:pl-[264px]">
         {/* 毛玻璃顶栏 */}
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/70 px-4 backdrop-blur-xl backdrop-saturate-150 lg:px-7">
+        <header className="admin-topbar sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/70 px-4 backdrop-blur-xl backdrop-saturate-150 lg:px-7">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {/* 移动端汉堡按钮 */}
             <button

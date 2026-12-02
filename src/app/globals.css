@@ -867,31 +867,31 @@ body.search-open [data-testid="header-shell"] > header {
    *   - 顶栏：毛玻璃 backdrop-blur-xl + saturate，70% 透明白
    * ───────────────────────────────────────────────────────────────────────── */
   .admin-theme {
-    /* Surfaces —— Apple #F5F5F7 canvas + 纯白浮层 */
-    --background: 240 5% 96%; /* #F5F5F7 */
-    --foreground: 240 3% 12%; /* #1D1D1F */
+    /* Surfaces —— 极简浅色工作台：冷白画布 + 墨色正文 */
+    --background: 210 20% 98%; /* #F7F8FA */
+    --foreground: 220 10% 10%; /* #17191D */
 
     --card: 0 0% 100%; /* #FFFFFF */
-    --card-foreground: 240 3% 12%;
+    --card-foreground: 220 10% 10%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 3% 12%;
+    --popover-foreground: 220 10% 10%;
 
-    --muted: 240 5% 94%; /* #F0F0F2 */
-    --muted-foreground: 240 2% 45%; /* #6E6E73 */
+    --muted: 210 12% 95%; /* #F1F3F5 */
+    --muted-foreground: 215 8% 43%; /* #636B76 */
 
-    --border: 240 4% 91%; /* ≈ rgba(0,0,0,0.08) 发丝级 */
-    --input: 240 4% 88%;
-    --ring: 240 3% 25%; /* 中性 focus ring（不用蓝，贴合黑白品牌） */
+    --border: 220 13% 91%; /* #E5E8EC */
+    --input: 220 13% 91%;
+    --ring: 220 10% 18%; /* 清晰的墨色焦点环 */
 
-    --primary: 240 3% 12%; /* #1D1D1F —— 全站黑按钮（品牌一致，不用 Apple 蓝） */
+    --primary: 220 10% 10%; /* Ox 墨黑主操作 */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 240 5% 94%;
-    --secondary-foreground: 240 3% 12%;
+    --secondary: 210 12% 95%;
+    --secondary-foreground: 220 10% 10%;
 
-    --accent: 240 4% 92%;
-    --accent-foreground: 240 3% 12%;
+    --accent: 210 14% 93%;
+    --accent-foreground: 220 10% 10%;
 
     /* 语义色 —— iOS 系统色系（浅色适配，白底可读） */
     --destructive: 3 90% 52%; /* ≈ iOS systemRed */
@@ -903,14 +903,14 @@ body.search-open [data-testid="header-shell"] > header {
     --info: 240 3% 33%; /* 信息提示也用中性灰蓝，蓝色信息仅留给链接态 */
     --info-foreground: 0 0% 100%;
 
-    /* 圆角：14px 系统（最新 Apple 大圆角语言；rounded-full 保持胶囊） */
-    --radius: 0.875rem;
+    /* 卡片 12px，控件 8px，徽章 6px；rounded-full 保持胶囊 */
+    --radius: 0.75rem;
 
     /* 弥散式阴影 —— 低透明、大模糊半径（Apple 浮层质感） */
     --shadow-soft: 0 1px 2px hsl(0 0% 0% / 0.04);
     --shadow-soft-lg: 0 2px 8px hsl(0 0% 0% / 0.05), 0 12px 32px hsl(0 0% 0% / 0.07);
-    --shadow-card: 0 0.5px 1px hsl(0 0% 0% / 0.02), 0 4px 16px hsl(0 0% 0% / 0.04);
-    --shadow-card-hover: 0 2px 6px hsl(0 0% 0% / 0.05), 0 16px 40px hsl(0 0% 0% / 0.08);
+    --shadow-card: 0 1px 2px hsl(220 13% 10% / 0.025);
+    --shadow-card-hover: 0 4px 14px hsl(220 13% 10% / 0.045);
     --shadow-popover: 0 4px 12px hsl(0 0% 0% / 0.07), 0 16px 40px hsl(0 0% 0% / 0.1);
     --shadow-overlay: 0 12px 48px hsl(0 0% 0% / 0.18);
   }
@@ -947,6 +947,55 @@ body.search-open [data-testid="header-shell"] > header {
     font-family:
       -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC",
       "Helvetica Neue", "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+
+  /* 极简浅色工作台：轻侧栏、精确激活标记和清晰页头层级。 */
+  .admin-theme .admin-sidebar {
+    background: hsl(210 14% 99%);
+    border-right-color: hsl(var(--border));
+  }
+
+  .admin-theme .admin-topbar {
+    background: hsl(var(--card) / 0.82);
+    border-bottom-color: hsl(var(--border));
+  }
+
+  .admin-theme .admin-nav-link::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    border-radius: 999px;
+    background: transparent;
+  }
+
+  .admin-theme .admin-nav-link-active {
+    color: hsl(var(--foreground));
+    background: hsl(var(--secondary));
+  }
+
+  .admin-theme .admin-nav-link-active::before {
+    background: hsl(var(--foreground));
+  }
+
+  .admin-theme .admin-page-header {
+    gap: 0.75rem 1rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .admin-theme .admin-page-title {
+    font-size: 1.625rem;
+    line-height: 1.2;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+  }
+
+  .admin-theme .admin-page-description {
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: hsl(var(--muted-foreground));
   }
 
   /* Dark mode — 启用方式: <html class="dark"> 或 .dark 父元素
