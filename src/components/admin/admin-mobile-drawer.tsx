@@ -25,11 +25,11 @@ function SidebarLink({
       title={item.label}
       data-active={active}
       className={cn(
-        "group relative flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] font-medium",
+        "admin-nav-link group relative flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] font-medium",
         "outline-none transition-colors duration-150 ease-out",
         "focus-visible:ring-2 focus-visible:ring-ring/40",
         active
-          ? "bg-secondary text-foreground"
+          ? "admin-nav-link-active bg-secondary text-foreground"
           : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
       )}
     >
@@ -113,7 +113,7 @@ export function MobileDrawerContent({
         aria-hidden
       />
       {/* panel */}
-      <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-border bg-card shadow-overlay">
+      <div className="admin-sidebar absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-border bg-card shadow-overlay">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
           <div className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}

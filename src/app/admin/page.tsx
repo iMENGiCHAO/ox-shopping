@@ -32,22 +32,24 @@ function StatCard({
   sub?: string;
 }) {
   return (
-    <Card className="shadow-card transition-shadow hover:shadow-card-hover">
+    <Card className="admin-stat-card shadow-card transition-shadow hover:shadow-card-hover">
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+            <p className="admin-stat-label text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
               {label}
             </p>
-            <p className="mt-2 truncate text-[26px] font-semibold leading-tight tracking-tight text-foreground">
+            <p className="admin-stat-value mt-2.5 truncate text-[28px] font-semibold leading-[1.15] tracking-[-0.035em] text-foreground">
               {value}
             </p>
             {sub ? (
-              <p className="mt-1.5 truncate text-[12px] text-muted-foreground">{sub}</p>
+              <p className="admin-stat-sub mt-2 truncate text-[12px] leading-5 text-muted-foreground">
+                {sub}
+              </p>
             ) : null}
           </div>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-secondary text-foreground/70">
-            <Icon className="h-5 w-5" strokeWidth={1.75} />
+          <span className="admin-stat-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary/70 text-muted-foreground">
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </span>
         </div>
       </CardContent>
@@ -101,10 +103,10 @@ export default async function AdminDashboardPage() {
       {/* 运营信号（数据孤岛修复落地）：lowStockCount / notifyMeCount 此前服务端
           算了却从未展示 —— 渲染成可点击入口，直达各自列表；低库存链接预置筛选，
           与仪表盘计数完全同口径（ACTIVE + stock ≤ 生效阈值）。 */}
-      <div className="flex flex-wrap gap-3">
+      <div className="admin-signal-strip flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2 shadow-card">
         <Link
           href="/admin/products?stock=low&status=ACTIVE"
-          className="flex items-center gap-2 rounded-lg border bg-card px-4 py-2.5 text-[13px] shadow-card transition-shadow hover:shadow-card-hover"
+          className="admin-signal-link flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition-colors hover:bg-secondary"
         >
           <Package className="h-4 w-4 text-foreground/70" strokeWidth={1.75} />
           <span className="text-muted-foreground">{t("Low Stock")}</span>
@@ -114,7 +116,7 @@ export default async function AdminDashboardPage() {
         </Link>
         <Link
           href="/admin/notify-me"
-          className="flex items-center gap-2 rounded-lg border bg-card px-4 py-2.5 text-[13px] shadow-card transition-shadow hover:shadow-card-hover"
+          className="admin-signal-link flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition-colors hover:bg-secondary"
         >
           <BellRing className="h-4 w-4 text-foreground/70" strokeWidth={1.75} />
           <span className="text-muted-foreground">{t("Notify Me")}</span>
@@ -125,8 +127,8 @@ export default async function AdminDashboardPage() {
 
       {/* Sales trend + Top products */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card className="shadow-card xl:col-span-2">
-          <CardHeader>
+        <Card className="admin-section-card shadow-card xl:col-span-2">
+          <CardHeader className="admin-section-header">
             <CardTitle className="text-[15px] font-semibold tracking-tight">
               {t("Sales Trend")} &middot; 14 {t("days")}
             </CardTitle>
@@ -136,8 +138,8 @@ export default async function AdminDashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-card">
-          <CardHeader>
+        <Card className="admin-section-card shadow-card">
+          <CardHeader className="admin-section-header">
             <CardTitle className="text-[15px] font-semibold tracking-tight">
               {t("Top Products")}
             </CardTitle>
@@ -177,8 +179,8 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Sales by currency — 多币种结算的原币种营收汇总（人民币等值折算展示） */}
-      <Card className="shadow-card">
-        <CardHeader>
+      <Card className="admin-section-card shadow-card">
+        <CardHeader className="admin-section-header">
           <CardTitle className="text-[15px] font-semibold tracking-tight">
             {t("Sales by Currency")}
           </CardTitle>
@@ -227,8 +229,8 @@ export default async function AdminDashboardPage() {
       </Card>
 
       {/* Recent orders */}
-      <Card className="shadow-card">
-        <CardHeader className="flex-row items-center justify-between space-y-0">
+      <Card className="admin-section-card shadow-card">
+        <CardHeader className="admin-section-header flex-row items-center justify-between space-y-0">
           <CardTitle className="text-[15px] font-semibold tracking-tight">
             {t("Recent Orders")}
           </CardTitle>

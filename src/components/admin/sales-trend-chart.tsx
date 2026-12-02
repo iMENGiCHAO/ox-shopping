@@ -32,25 +32,25 @@ export function SalesTrendChart({ data, className }: SalesTrendChartProps) {
         <AreaChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="revenueFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
-              <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.02} />
+              <stop offset="5%" stopColor="#17191D" stopOpacity={0.18} />
+              <stop offset="95%" stopColor="#17191D" stopOpacity={0.015} />
             </linearGradient>
             <linearGradient id="ordersFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-              <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+              <stop offset="5%" stopColor="#9AA3AD" stopOpacity={0.2} />
+              <stop offset="95%" stopColor="#9AA3AD" stopOpacity={0.015} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="#E5E8EC" vertical={false} />
           <XAxis
             dataKey="date"
-            tick={{ fontSize: 12, fill: "#64748b" }}
+            tick={{ fontSize: 12, fill: "#636B76" }}
             tickLine={false}
             axisLine={false}
             tickFormatter={(v: string) => v.slice(5)}
           />
           <YAxis
             yAxisId="revenue"
-            tick={{ fontSize: 12, fill: "#64748b" }}
+            tick={{ fontSize: 12, fill: "#636B76" }}
             tickLine={false}
             axisLine={false}
             width={64}
@@ -63,14 +63,14 @@ export function SalesTrendChart({ data, className }: SalesTrendChartProps) {
               return [value, name];
             }}
             labelFormatter={(label) => `日期：${String(label)}`}
-            contentStyle={{ borderRadius: 8, border: "1px solid #e2e8f0", fontSize: 13 }}
+            contentStyle={{ borderRadius: 8, border: "1px solid #E5E8EC", fontSize: 13 }}
           />
           <Area
             yAxisId="revenue"
             type="monotone"
             dataKey="revenue"
             name="营收"
-            stroke="#3b82f6"
+            stroke="#17191D"
             strokeWidth={2}
             fill="url(#revenueFill)"
           />
@@ -79,7 +79,7 @@ export function SalesTrendChart({ data, className }: SalesTrendChartProps) {
             type="monotone"
             dataKey="orders"
             name="订单数"
-            stroke="#10b981"
+            stroke="#9AA3AD"
             strokeWidth={2}
             fill="url(#ordersFill)"
           />
