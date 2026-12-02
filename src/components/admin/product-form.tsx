@@ -133,17 +133,19 @@ export interface ProductFormPayload {
   sizeChart?: { headers: string[]; rows: string[][] } | null;
   specStock?: Record<string, Record<string, number>> | null;
   /** SKU 矩阵（组合粒度）：非空时前台只列真实组合 */
-  variants?: {
-    id?: string;
-    attributes: { name: string; value: string }[];
-    stock: number;
-    /** 乐观锁：表单加载时的该组合库存快照（服务端锁内比对，防复活超卖） */
-    expectedStock?: number | null;
-    price?: number | null;
-    sku?: string | null;
-    image?: string | null;
-    isActive?: boolean;
-  }[] | null;
+  variants?:
+    | {
+        id?: string;
+        attributes: { name: string; value: string }[];
+        stock: number;
+        /** 乐观锁：表单加载时的该组合库存快照（服务端锁内比对，防复活超卖） */
+        expectedStock?: number | null;
+        price?: number | null;
+        sku?: string | null;
+        image?: string | null;
+        isActive?: boolean;
+      }[]
+    | null;
   images: string[];
   attributes: { name: string; values: string[]; selectable?: boolean }[];
   status: AdminProductStatus;
@@ -269,7 +271,8 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
   const variantCombos = React.useMemo(() => {
     if (selectableGroups.length === 0) return [] as { name: string; value: string }[][];
     return selectableGroups.reduce<{ name: string; value: string }[][]>(
-      (acc, g) => acc.flatMap((combo) => g.values.map((v) => [...combo, { name: g.name, value: v }])),
+      (acc, g) =>
+        acc.flatMap((combo) => g.values.map((v) => [...combo, { name: g.name, value: v }])),
       [[]],
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 依赖内容签名（见 selectableGroups）
@@ -369,9 +372,7 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
         ? (attrs.find((a) => a.name === primaryGroup.name)?.value ?? "")
         : "";
       const image =
-        firstValue in variantImages
-          ? (variantImages[firstValue] || null)
-          : (prev?.image ?? null);
+        firstValue in variantImages ? variantImages[firstValue] || null : (prev?.image ?? null);
       return {
         attributes: attrs,
         stock: Math.max(0, Math.floor(Number(d?.stock ?? "0") || 0)),
@@ -521,7 +522,10 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="pf-compare">{t("Compare-at price (amount, optional)")}{baseCurrency ? `（${baseCurrency}）` : ""}</Label>
+          <Label htmlFor="pf-compare">
+            {t("Compare-at price (amount, optional)")}
+            {baseCurrency ? `（${baseCurrency}）` : ""}
+          </Label>
           <Input
             id="pf-compare"
             type="number"
@@ -538,7 +542,10 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="pf-cost">{t("Cost price (amount, optional)")}{baseCurrency ? `（${baseCurrency}）` : ""}</Label>
+          <Label htmlFor="pf-cost">
+            {t("Cost price (amount, optional)")}
+            {baseCurrency ? `（${baseCurrency}）` : ""}
+          </Label>
           <Input
             id="pf-cost"
             type="number"
@@ -568,7 +575,13 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
               tabIndex={-1}
             />
           ) : (
-            <Input id="pf-stock" type="number" min="0" placeholder="0" {...form.register("stock")} />
+            <Input
+              id="pf-stock"
+              type="number"
+              min="0"
+              placeholder="0"
+              {...form.register("stock")}
+            />
           )}
           {hasGroups ? (
             <p className="text-xs text-muted-foreground">
@@ -622,35 +635,6 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
               {...form.register("presaleNoteEn")}
             />
             <p className="text-xs text-muted-foreground">在非 CNY 货币或英文语言环境下显示</p>
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-          <div className="flex items-center justify-between space-y-0.5 rounded-lg border border-border px-3 py-2.5">
-            <div>
-              <Label htmlFor="pf-isnew" className="cursor-pointer">
-                新品上市（New）
-              </Label>
-              <p className="text-xs text-muted-foreground">前台商品卡与详情页显示「New」徽标</p>
-            </div>
-            <Switch
-              id="pf-isnew"
-              checked={form.watch("isNew")}
-              onCheckedChange={(checked) => form.setValue("isNew", checked, { shouldDirty: true })}
-            />
-          </div>
-          <div className="flex items-center justify-between space-y-0.5 rounded-lg border border-border px-3 py-2.5">
-            <div>
-              <Label htmlFor="pf-ishot" className="cursor-pointer">
-                热卖（Hot）
-              </Label>
-              <p className="text-xs text-muted-foreground">前台商品卡与详情页显示「Hot」徽标</p>
-            </div>
-            <Switch
-              id="pf-ishot"
-              checked={form.watch("isHot")}
-              onCheckedChange={(checked) => form.setValue("isHot", checked, { shouldDirty: true })}
-            />
           </div>
         </div>
 
@@ -765,8 +749,8 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
                   {groupable
                     ? `按父组「${primaryGroup.name}」的取值分卡片录入：每个子组规格一个库存格，父组合计与商品总库存自动汇总。`
                     : "逐规格录入库存。"}
-                  留空按 0 计（该规格售罄，前台划线）。前台选择器按同一套组合联动 ——
-                  选了某个{primaryGroup.name}后只会显示真实存在的规格，下单按组合精确扣减。
+                  留空按 0 计（该规格售罄，前台划线）。前台选择器按同一套组合联动 —— 选了某个
+                  {primaryGroup.name}后只会显示真实存在的规格，下单按组合精确扣减。
                 </p>
               </div>
             ) : (
@@ -807,9 +791,9 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
           <div className="space-y-1 rounded-lg border border-dashed border-border p-3 sm:col-span-2">
             <p className="text-[13px] font-medium">规格库存（按子组规格录入）</p>
             <p className="text-xs text-muted-foreground">
-              当前商品还没有「可选规格」，总库存直接在上方「库存」填写。
-              需要多规格时，请在下方<strong>「商品属性」</strong>里按<strong>添加顺序</strong>添加属性
-              （例如先加 Color: Black, White，再加 Size: S, M, L）并勾选<strong>「可选规格」</strong>：
+              当前商品还没有「可选规格」，总库存直接在上方「库存」填写。 需要多规格时，请在下方
+              <strong>「商品属性」</strong>里按<strong>添加顺序</strong>添加属性 （例如先加 Color:
+              Black, White，再加 Size: S, M, L）并勾选<strong>「可选规格」</strong>：
               第一个添加的属性组为父组，后面的都是子组 ——
               之后这里会出现按父组分卡片的库存矩阵，逐个子组规格录入库存；
               父组合计与商品总库存自动汇总（均不可手写），
@@ -817,7 +801,6 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
             </p>
           </div>
         ) : null}
-
 
         {/* 产品参数表（官方 Size Chart）：表头 + 明细行 */}
         <div className="space-y-2 rounded-lg border border-border p-3 sm:col-span-2">
@@ -1004,8 +987,8 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
           </Label>
           {fields.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              暂无属性，点击下方“添加属性”来新增，例如 先加 “颜色: 黑色, 白色”（父组），
-              再加 “尺码: S, M, L”（子组）。
+              暂无属性，点击下方“添加属性”来新增，例如 先加 “颜色: 黑色, 白色”（父组）， 再加 “尺码:
+              S, M, L”（子组）。
             </p>
           ) : null}
           {fields.map((field, index) => {
@@ -1015,7 +998,8 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
             const checked = attrWatch?.[index]?.selectable;
             const isSelectableGroup =
               checked === true ||
-              (checked !== false && gValues.split(/[,，、]/).filter((v: string) => v.trim()).length > 1);
+              (checked !== false &&
+                gValues.split(/[,，、]/).filter((v: string) => v.trim()).length > 1);
             // 父/子徽标：第一个「可选」属性组 = 父组，其余可选组 = 子组。
             // 判定完全按字段顺序（添加顺序即业务），不硬编码任何属性名。
             const firstSelectableIdx = (attrWatch ?? []).findIndex(
@@ -1025,55 +1009,50 @@ export function ProductForm({ initial, categories, loading, onSubmit }: ProductF
                   (a.selectable !== false &&
                     a.values.split(/[,，、]/).filter((v) => v.trim()).length > 1)),
             );
-            const role =
-              !isSelectableGroup
-                ? null
-                : firstSelectableIdx === -1
-                  ? "父组"
-                  : "子组";
+            const role = !isSelectableGroup ? null : firstSelectableIdx === -1 ? "父组" : "子组";
             return (
-            <div key={field.id} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto_auto]">
-              <div className="relative">
+              <div key={field.id} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto_auto]">
+                <div className="relative">
+                  <Input
+                    placeholder={t("Attribute name, e.g. Color / Material / Size")}
+                    {...form.register(`attributes.${index}.name` as const)}
+                  />
+                  {role ? (
+                    <span
+                      className={
+                        role === "父组"
+                          ? "absolute -top-2 left-2 rounded bg-primary px-1 text-[10px] font-medium text-primary-foreground"
+                          : "absolute -top-2 left-2 rounded bg-muted px-1 text-[10px] font-medium text-muted-foreground"
+                      }
+                    >
+                      {role}
+                    </span>
+                  ) : null}
+                </div>
                 <Input
-                  placeholder={t("Attribute name, e.g. Color / Material / Size")}
-                  {...form.register(`attributes.${index}.name` as const)}
+                  placeholder={t("Values, comma-separated, e.g. Black, White")}
+                  {...form.register(`attributes.${index}.values` as const)}
                 />
-                {role ? (
-                  <span
-                    className={
-                      role === "父组"
-                        ? "absolute -top-2 left-2 rounded bg-primary px-1 text-[10px] font-medium text-primary-foreground"
-                        : "absolute -top-2 left-2 rounded bg-muted px-1 text-[10px] font-medium text-muted-foreground"
-                    }
-                  >
-                    {role}
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground/70">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-black"
+                    {...form.register(`attributes.${index}.selectable` as const)}
+                  />
+                  <span title="勾选后该属性参与规格库存管理（如颜色/尺码）——下方会出现按组合录入库存的矩阵">
+                    可选规格
                   </span>
-                ) : null}
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => remove(index)}
+                  aria-label={t("Delete this attribute")}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
               </div>
-              <Input
-                placeholder={t("Values, comma-separated, e.g. Black, White")}
-                {...form.register(`attributes.${index}.values` as const)}
-              />
-              <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground/70">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-black"
-                  {...form.register(`attributes.${index}.selectable` as const)}
-                />
-                <span title="勾选后该属性参与规格库存管理（如颜色/尺码）——下方会出现按组合录入库存的矩阵">
-                  可选规格
-                </span>
-              </label>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => remove(index)}
-                aria-label={t("Delete this attribute")}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
             );
           })}
           {form.formState.errors.attributes ? (

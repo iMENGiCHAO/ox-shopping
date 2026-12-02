@@ -112,16 +112,19 @@ export interface AdminOrderItem {
 export interface AdminAddressSnapshot {
   recipientName: string;
   phone: string;
+  country?: string | null;
   province: string;
   city: string;
   district: string;
   detail: string;
+  postalCode?: string | null;
 }
 
 export interface AdminOrder {
   id: string;
   orderNumber: string;
   userId: string;
+  contactEmail?: string | null;
   status: AdminOrderStatus;
   subtotal?: string | number;
   shippingFee?: string | number;

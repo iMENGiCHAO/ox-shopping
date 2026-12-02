@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { useT } from "@/components/admin/lang-provider";
+import type { AdminOrder } from "@/components/admin/types";
 type ShipFormValues = { trackingCompany: string; trackingNumber: string };
 
 export interface ShipDialogProps {
@@ -32,7 +33,10 @@ export interface ShipDialogProps {
   /** initial shipping info in edit mode */
   initial?: { trackingCompany?: string | null; trackingNumber?: string | null };
   /** called on ship / save success */
-  onSaved?: (tracking?: { trackingCompany: string; trackingNumber: string }) => void;
+  onSaved?: (
+    tracking?: { trackingCompany: string; trackingNumber: string },
+    order?: AdminOrder,
+  ) => void;
 }
 
 /** Order ship / edit shipping info dialog */
@@ -68,20 +72,21 @@ export function ShipDialog({
     setLoading(true);
     try {
       if (isEdit) {
-        await apiFetch(`/api/admin/orders/${orderId}/tracking`, {
+        const res = await apiFetch<{ order: AdminOrder }>(`/api/admin/orders/${orderId}/tracking`, {
           method: "PUT",
           body: JSON.stringify(values),
         });
         toast.success(t("Shipping info saved"));
+        onSaved?.(values, res.order);
       } else {
-        await apiFetch(`/api/admin/orders/${orderId}/ship`, {
+        const res = await apiFetch<{ order: AdminOrder }>(`/api/admin/orders/${orderId}/ship`, {
           method: "POST",
           body: JSON.stringify(values),
         });
         toast.success(t("Shipped successfully"));
+        onSaved?.(values, res.order);
       }
       onOpenChange(false);
-      onSaved?.(values);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : isEdit ? "保存物流信息失败" : "发货失败");
     } finally {
@@ -137,7 +142,11 @@ export function ShipDialog({
               取消
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Truck className="h-4 w-4" />
+              )}
               {isEdit ? "保存物流信息" : "确认发货"}
             </Button>
           </DialogFooter>
