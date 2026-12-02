@@ -22,7 +22,7 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
     <div className="relative w-full overflow-x-auto">
       <table
         ref={ref}
-        className={cn("w-full table-fixed caption-bottom text-sm", className)}
+        className={cn("admin-table w-full table-fixed caption-bottom text-sm", className)}
         {...props}
       />
     </div>
@@ -74,7 +74,7 @@ const TableHead = React.forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-12 truncate p-2 text-left align-middle font-medium text-muted-foreground md:p-4 [&:has([role=checkbox])]:pr-0",
+      "admin-table-head h-12 truncate p-2 text-left align-middle font-medium text-muted-foreground md:p-4 [&:has([role=checkbox])]:pr-0",
       className,
     )}
     {...props}
@@ -88,7 +88,7 @@ const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn("p-2 align-middle md:p-4 [&:has([role=checkbox])]:pr-0", className)}
+    className={cn("admin-table-cell p-2 align-middle md:p-4 [&:has([role=checkbox])]:pr-0", className)}
     {...props}
   />
 ));

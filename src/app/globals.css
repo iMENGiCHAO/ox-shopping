@@ -998,6 +998,68 @@ body.search-open [data-testid="header-shell"] > header {
     color: hsl(var(--muted-foreground));
   }
 
+  .admin-theme .admin-table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .admin-theme .admin-table thead th {
+    height: 2.5rem;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    background: hsl(210 14% 99%);
+    border-bottom: 1px solid hsl(var(--border));
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .admin-theme .admin-table tbody td {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+  }
+
+  .admin-theme .admin-table tbody tr {
+    border-bottom-color: hsl(var(--border) / 0.85);
+  }
+
+  .admin-theme .admin-table tbody tr:hover {
+    background: hsl(var(--secondary) / 0.45);
+  }
+
+  .admin-theme .admin-badge {
+    border-radius: 6px;
+    padding-inline: 0.5rem;
+    font-size: 11px;
+    line-height: 1.25rem;
+  }
+
+  .admin-theme .admin-button {
+    border-radius: 8px;
+    font-weight: 500;
+  }
+
+  .admin-theme .admin-section-header {
+    border-bottom: 1px solid hsl(var(--border) / 0.8);
+  }
+
+  .admin-theme :focus-visible {
+    outline: 2px solid hsl(var(--ring) / 0.55);
+    outline-offset: 2px;
+  }
+
+  .admin-theme input:not([type="checkbox"]):not([type="radio"]),
+  .admin-theme select,
+  .admin-theme textarea {
+    border-radius: 8px;
+  }
+
+  .admin-theme input:not([type="checkbox"]):not([type="radio"]) {
+    height: 2.5rem;
+    font-size: 0.8125rem;
+  }
+
   /* Dark mode — 启用方式: <html class="dark"> 或 .dark 父元素
      设计目标: 在黑白极简品牌上不破坏调性
      背景: #0A0A0A (ink-90) / 文字: #FAFAFA (zinc-50) / 边框: #2A2A2A (zinc-800) */

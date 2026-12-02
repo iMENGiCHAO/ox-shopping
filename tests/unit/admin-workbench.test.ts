@@ -62,3 +62,26 @@ describe("admin dashboard hierarchy", () => {
     expect(chart).not.toContain('stroke="#3b82f6"');
   });
 });
+
+describe("admin tables and forms", () => {
+  it("uses compact table rows with tabular numbers and quiet headers", () => {
+    const table = read("src/components/ui/table.tsx");
+    const css = read("src/app/globals.css");
+    expect(table).toContain("admin-table");
+    expect(table).toContain("admin-table-head");
+    expect(table).toContain("admin-table-cell");
+    expect(css).toContain(".admin-theme .admin-table thead th");
+    expect(css).toContain(".admin-theme .admin-table tbody td");
+    expect(css).toContain("font-variant-numeric: tabular-nums");
+  });
+
+  it("uses restrained badges, controls and visible focus states", () => {
+    const css = read("src/app/globals.css");
+    expect(read("src/components/ui/badge.tsx")).toContain("admin-badge");
+    expect(read("src/components/ui/button.tsx")).toContain("admin-button");
+    expect(css).toContain(".admin-theme .admin-badge");
+    expect(css).toContain(".admin-theme .admin-button");
+    expect(css).toContain(".admin-theme :focus-visible");
+    expect(css).toContain(".admin-theme .admin-section-header");
+  });
+});
