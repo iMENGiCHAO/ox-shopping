@@ -66,8 +66,17 @@ export function serializeProduct<
   };
 }
 
-export function serializeRefund<T extends { amount: unknown }>(refund: T) {
-  return { ...refund, amount: num(refund.amount) };
+export function serializeRefund<
+  T extends { amount: unknown; order?: (Order & { items?: OrderItem[] }) | null },
+>(refund: T) {
+  const { order, ...rest } = refund;
+  return {
+    ...rest,
+    amount: num(refund.amount),
+    // 嵌套订单必须走同一安全边界：游客 accessToken 与内部 adminNote
+    // 不得随退款列表/审核响应泄露；金额与 items 仍按订单规则序列化。
+    ...(order ? { order: serializeOrder(order) } : {}),
+  };
 }
 
 /**
