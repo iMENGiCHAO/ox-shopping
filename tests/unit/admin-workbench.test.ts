@@ -40,3 +40,25 @@ describe("admin workbench shell", () => {
     expect(html).not.toContain("text-3xl font-bold");
   });
 });
+
+describe("admin dashboard hierarchy", () => {
+  it("distinguishes stat labels, values, icons and operational signals", () => {
+    const page = read("src/app/admin/page.tsx");
+    expect(page).toContain("admin-stat-card");
+    expect(page).toContain("admin-stat-value");
+    expect(page).toContain("admin-stat-label");
+    expect(page).toContain("admin-stat-icon");
+    expect(page).toContain("admin-signal-strip");
+    expect(page).toContain("admin-signal-link");
+  });
+
+  it("uses quiet section cards and a monochrome trend chart", () => {
+    const page = read("src/app/admin/page.tsx");
+    const chart = read("src/components/admin/sales-trend-chart.tsx");
+    expect(page.match(/admin-section-card/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(page).toContain("admin-section-header");
+    expect(chart).toContain('stroke="#17191D"');
+    expect(chart).toContain('stroke="#9AA3AD"');
+    expect(chart).not.toContain('stroke="#3b82f6"');
+  });
+});
