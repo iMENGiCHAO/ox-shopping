@@ -39,6 +39,13 @@ describe("admin workbench shell", () => {
     expect(html).toContain("admin-page-description");
     expect(html).not.toContain("text-3xl font-bold");
   });
+
+  it("keeps the same navigation semantics in the mobile drawer", () => {
+    const drawer = read("src/components/admin/admin-mobile-drawer.tsx");
+    expect(drawer).toContain("admin-nav-link");
+    expect(drawer).toContain("admin-nav-link-active");
+    expect(drawer).toContain("admin-sidebar");
+  });
 });
 
 describe("admin dashboard hierarchy", () => {
