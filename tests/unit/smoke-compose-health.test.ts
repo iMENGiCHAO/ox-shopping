@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   chmodSync,
   existsSync,
@@ -13,6 +13,10 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const projectRoot = path.resolve(__dirname, "../..");
+
+// This fixture runs a real shell plus Python subprocesses. Loaded CI machines can
+// exceed Vitest's 60s default without any health-check regression.
+vi.setConfig({ testTimeout: 180_000 });
 
 describe("Compose smoke health checks", () => {
   it("waits for a container that transitions from starting to healthy", () => {

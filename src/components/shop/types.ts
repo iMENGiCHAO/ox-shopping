@@ -17,9 +17,6 @@ export interface ProductCardData {
   stock: number;
   /** 预售：售罄仍可下单(Pre-Order) */
   isPresale?: boolean;
-  /** 运营标签：新品上市 / 热卖 */
-  isNew?: boolean;
-  isHot?: boolean;
   /** 商品介绍（分享卡内容节选用） */
   description?: string | null;
 }
@@ -70,8 +67,6 @@ export interface ShopAddress {
   createdAt?: string;
 }
 
-
-
 /** 取商品图片数组首图(兼容 Prisma Json 序列化结果) */
 export function firstImage(images: unknown): string | null {
   if (!Array.isArray(images) || images.length === 0) return null;
@@ -85,7 +80,12 @@ export function parseAttributes(
   attributes: unknown,
 ): { name: string; values: string[]; selectable?: boolean; soldOutValues?: string[] }[] {
   if (!Array.isArray(attributes)) return [];
-  const result: { name: string; values: string[]; selectable?: boolean; soldOutValues?: string[] }[] = [];
+  const result: {
+    name: string;
+    values: string[];
+    selectable?: boolean;
+    soldOutValues?: string[];
+  }[] = [];
   for (const item of attributes) {
     if (!item || typeof item !== "object") continue;
     const obj = item as {
@@ -105,7 +105,12 @@ export function parseAttributes(
       /* Default: multi-value groups are selectable variants (x.com behaviour),
          single-value groups are informational. Explicit flag always wins. */
       const selectable = obj.selectable === undefined ? values.length > 1 : obj.selectable === true;
-      result.push({ name, values, selectable, ...(soldOutValues?.length ? { soldOutValues } : {}) });
+      result.push({
+        name,
+        values,
+        selectable,
+        ...(soldOutValues?.length ? { soldOutValues } : {}),
+      });
     }
   }
   return result;
@@ -132,8 +137,6 @@ export function toCardData<
     soldCount?: number;
     stock: number;
     isPresale?: boolean;
-    isNew?: boolean;
-    isHot?: boolean;
     description?: string | null;
   },
 >(p: T): ProductCardData {
@@ -148,8 +151,6 @@ export function toCardData<
     attributes: p.attributes,
     soldCount: p.soldCount,
     stock: p.stock,
-    isNew: p.isNew ?? false,
-    isHot: p.isHot ?? false,
     isPresale: p.isPresale ?? false,
     description: p.description ?? null,
   };

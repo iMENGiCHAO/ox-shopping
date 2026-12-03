@@ -71,9 +71,8 @@ export async function ProductCard({ product, priority, className }: ProductCardP
          ⇒ **售罄优先于预售**。
 
      因此这里只保留 `Sold out`，且不再用 `!isPresale` 抑制它。
-     原先的 `Pre-order` / `Sale` / `New` / `Hot` 角标均为本地自创（原站无），
-     已移除；`isPresale` / `isNew` / `isHot` 字段本身保留（PDP、结账页仍会用到）。
-     若日后确需恢复，注意它们会立刻破坏与原站的视觉一致性。 */
+     原先的 `Sale` / `New` / `Hot` 角标均为本地自创（原站无），
+     已移除；New/Hot 属后台遗留字段，不再向前台卡片数据传递，避免形成伪功能。 */
   /* 角标优先级（大爷 2026-09-20 指正，业务逻辑优先）：
      开启预售 → 显示「预售」；**不再显示售罄**（预售品本就未发售/无现货，
      标售罄会误导用户以为买不到）。未开预售且无库存 → 才显示「售罄」。 */

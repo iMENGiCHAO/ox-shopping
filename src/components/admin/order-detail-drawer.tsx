@@ -130,10 +130,12 @@ export function OrderDetailDrawer({
     setAddrDraft({
       recipientName: a?.recipientName ?? "",
       phone: a?.phone ?? "",
+      country: a?.country ?? "",
       province: a?.province ?? "",
       city: a?.city ?? "",
       district: a?.district ?? "",
       detail: a?.detail ?? "",
+      postalCode: a?.postalCode ?? "",
     });
     setAddrEditing(true);
   };
@@ -154,9 +156,11 @@ export function OrderDetailDrawer({
           recipientName,
           detail,
           phone: addrDraft.phone?.trim() || null,
+          country: addrDraft.country?.trim() || null,
           province: addrDraft.province?.trim() || null,
           city: addrDraft.city?.trim() || null,
           district: addrDraft.district?.trim() || null,
+          postalCode: addrDraft.postalCode?.trim() || null,
         }),
       });
       if (res?.order) setCurrent(res.order);
@@ -281,7 +285,8 @@ export function OrderDetailDrawer({
                 ) : null}
                 <div className="text-muted-foreground">买家</div>
                 <div>
-                  {current.user?.name ?? "-"}({current.user?.email ?? "-"})
+                  {current.user?.name ?? address?.recipientName ?? "-"}(
+                  {current.user?.email ?? current.contactEmail ?? "-"})
                 </div>
                 <div className="text-muted-foreground">订单备注</div>
                 <div className="break-all">{current.note || "-"}</div>
@@ -343,6 +348,11 @@ export function OrderDetailDrawer({
                       placeholder="区/县"
                     />
                     <Input
+                      value={addrDraft.country ?? ""}
+                      onChange={(e) => setAddrDraft((d) => ({ ...d, country: e.target.value }))}
+                      placeholder="国家/地区"
+                    />
+                    <Input
                       value={addrDraft.postalCode ?? ""}
                       onChange={(e) => setAddrDraft((d) => ({ ...d, postalCode: e.target.value }))}
                       placeholder="邮编"
@@ -367,6 +377,8 @@ export function OrderDetailDrawer({
                       {address.province}
                       {address.city}
                       {address.district} {address.detail}
+                      {address.postalCode ? ` ${address.postalCode}` : ""}
+                      {address.country ? `, ${address.country}` : ""}
                     </p>
                   ) : (
                     <p className="text-muted-foreground">暂无收货地址</p>
@@ -548,18 +560,20 @@ export function OrderDetailDrawer({
           trackingCompany: current?.trackingCompany,
           trackingNumber: current?.trackingNumber,
         }}
-        onSaved={(tracking) => {
+        onSaved={(tracking, updated) => {
           if (current) {
-            setCurrent({
-              ...current,
-              status: shipMode === "ship" ? "SHIPPED" : current.status,
-              ...(tracking
-                ? {
-                    trackingCompany: tracking.trackingCompany,
-                    trackingNumber: tracking.trackingNumber,
-                  }
-                : {}),
-            });
+            setCurrent(
+              updated ?? {
+                ...current,
+                status: shipMode === "ship" ? "SHIPPED" : current.status,
+                ...(tracking
+                  ? {
+                      trackingCompany: tracking.trackingCompany,
+                      trackingNumber: tracking.trackingNumber,
+                    }
+                  : {}),
+              },
+            );
           }
           onChanged?.();
         }}

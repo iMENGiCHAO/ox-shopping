@@ -42,8 +42,6 @@ function product(id: string, price: number, overrides: Record<string, unknown> =
     isPresale: false,
     presaleNoteZh: null,
     presaleNoteEn: null,
-    isNew: false,
-    isHot: false,
     sizeChart: null,
     specStock: null,
     images: [],
